@@ -3,18 +3,79 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example 0.1.1 (a v0.1.1 tag is created)"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      is_release: ${{ steps.resolve.outputs.is_release }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            raw="$INPUT_VERSION"
+            is_release=true
+          elif [ "$REF_TYPE" = "tag" ]; then
+            raw="$REF_NAME"
+            is_release=true
+          else
+            # Plain push to main: build artifacts only, no release.
+            raw="dev-${COMMIT_SHA::7}"
+            is_release=false
+          fi
+
+          version="${raw#v}"
+          if [ "$is_release" = "true" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release version '$raw' is not of the form v1.2.3"
+            exit 1
+          fi
+
+          # The release name must match the version inside the apps.
+          if [ "$is_release" = "true" ]; then
+            app_version="$(python3 -c "import json; print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")"
+            if [ "$app_version" != "$version" ]; then
+              echo "::error::Release version $version does not match app version $app_version; bump the app version first"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "is_release=$is_release"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version: $version (release: $is_release)"
+
   windows:
     name: Windows desktop
+    needs: version
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -43,18 +104,32 @@ jobs:
         working-directory: desktop
         run: npm run build
 
+      - name: Stage Windows downloads
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $setup = @(Get-ChildItem "desktop/src-tauri/target/release/bundle/nsis/*-setup.exe")
+          if ($setup.Count -ne 1) {
+            throw "Expected exactly one NSIS setup exe, found $($setup.Count)"
+          }
+          Copy-Item $setup[0].FullName "dist/Tele-Dock-$env:VERSION-setup.exe" -ErrorAction Stop
+          Copy-Item "desktop/src-tauri/target/release/tele-dock-desktop.exe" `
+            "dist/Tele-Dock-$env:VERSION-portable.exe" -ErrorAction Stop
+          Get-ChildItem dist
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: tele-dock-windows
-          path: |
-            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
-            desktop/src-tauri/target/release/tele-dock-desktop.exe
+          path: dist/*.exe
           if-no-files-found: error
           retention-days: 14
 
   android:
-    name: Android debug APK
+    name: Android APK
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -79,17 +154,84 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: android
-        run: bash ./gradlew assembleDebug --no-daemon
+        run: bash ./gradlew assembleRelease --no-daemon
 
-      - name: Prepare APK artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk tele-dock-debug.apk
+      - name: Stage Android download
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk \
+            "dist/Tele-Dock-$VERSION.apk"
+          ls -l dist
 
       - name: Upload Android build
         uses: actions/upload-artifact@v4
         with:
-          name: tele-dock-android-debug
-          path: tele-dock-debug.apk
+          name: tele-dock-android
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish GitHub release
+    needs: [version, windows, android]
+    if: needs.version.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows and Android builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tele-dock-*
+          merge-multiple: true
+          path: dist
+
+      - name: Bundle everything into one zip
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          for file in \
+            "Tele-Dock-$VERSION-portable.exe" \
+            "Tele-Dock-$VERSION-setup.exe" \
+            "Tele-Dock-$VERSION.apk"; do
+            test -f "$file" || { echo "::error::Missing $file"; exit 1; }
+          done
+          zip -j "Tele-Dock-$VERSION.zip" \
+            "Tele-Dock-$VERSION-portable.exe" \
+            "Tele-Dock-$VERSION-setup.exe" \
+            "Tele-Dock-$VERSION.apk"
+          ls -l
+
+      # On a tag push this publishes the release for that tag. On a manual
+      # run it also creates the tag, pointing at the commit that was built.
+      # GitHub adds the source code .zip and .tar.gz automatically.
+      - name: Create release and upload downloads
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Tele Dock ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            ## Download
+
+            - `Tele-Dock-${{ needs.version.outputs.version }}-setup.exe` — Windows installer (recommended)
+            - `Tele-Dock-${{ needs.version.outputs.version }}-portable.exe` — Windows, no installation needed
+            - `Tele-Dock-${{ needs.version.outputs.version }}.apk` — Android 8.0 or newer
+            - `Tele-Dock-${{ needs.version.outputs.version }}.zip` — all three files together
+
+            The Windows builds are unsigned, so SmartScreen may ask
+            before running them. Source code archives are attached
+            below automatically.
+          files: |
+            dist/Tele-Dock-${{ needs.version.outputs.version }}-portable.exe
+            dist/Tele-Dock-${{ needs.version.outputs.version }}-setup.exe
+            dist/Tele-Dock-${{ needs.version.outputs.version }}.apk
+            dist/Tele-Dock-${{ needs.version.outputs.version }}.zip

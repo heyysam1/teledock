@@ -6,10 +6,11 @@ methods and voice typing — and the text appears at the PC cursor.
 Everything stays local: no account, no cloud, no internet connection
 needed.
 
-> **Status: early development (0.1.0).** There are no packaged
-> releases yet; build from source as described below. The keyboard
-> path is implemented and covered by automated tests, but it has not
-> yet been widely tested on real hardware, so expect rough edges.
+> **Status: early development.** Packaged downloads are published on
+> the [Releases](../../releases) page; see [Download](#download)
+> below. The keyboard path is implemented and covered by automated
+> tests, but it has not yet been widely tested on real hardware, so
+> expect rough edges.
 
 ## What works today
 
@@ -58,17 +59,40 @@ needed.
 The Microphone and Webcam blocks in the apps are placeholders for
 the planned features; they do not capture audio or video today.
 
-## Test builds
+## Download
 
-Every push to `main` builds both apps in GitHub Actions. Open the
-**Actions** tab, choose the latest **Build** run, and download the
-artifacts at the bottom of the run page:
+Get the latest version from the [Releases](../../releases) page.
+Each release has direct download files — no need to dig through
+build artifacts:
 
-- `tele-dock-windows` — the NSIS installer (`*-setup.exe`) and the
-  standalone `tele-dock-desktop.exe`. The builds are unsigned, so
-  Windows SmartScreen may ask before running them.
-- `tele-dock-android-debug` — `tele-dock-debug.apk`, a debug-signed
-  APK for direct installation on a phone.
+| File | What it is |
+| --- | --- |
+| `Tele-Dock-<version>-setup.exe` | Windows installer (recommended) |
+| `Tele-Dock-<version>-portable.exe` | Windows app, no installation needed |
+| `Tele-Dock-<version>.apk` | Android app (Android 8.0 or newer) |
+| `Tele-Dock-<version>.zip` | All three files above in one zip |
+
+GitHub also attaches the source code as `.zip` and `.tar.gz`
+archives on the same page.
+
+Install the desktop app on the PC and the APK on the phone, then
+pair them as described under [Pair and type](#pair-and-type). The
+portable exe needs the Microsoft Edge WebView2 runtime, which is
+already present on most Windows 10 and 11 PCs. The Windows builds
+are unsigned, so SmartScreen may ask before running them; choose
+**More info → Run anyway** if it does. On Android, allow installing
+from your browser or file manager when asked.
+
+### Test builds
+
+Every push to `main` also builds both apps in GitHub Actions, but
+does not publish a release. Open the **Actions** tab, choose the
+latest **Build** run, and download the artifacts at the bottom of
+the run page:
+
+- `tele-dock-windows` — the setup and portable exes, named with a
+  `dev-<commit>` version.
+- `tele-dock-android` — the release APK, named the same way.
 
 Artifacts are kept for 14 days. To build from source instead, see
 below.
@@ -95,8 +119,8 @@ Studio. The app runs on Android 8.0 (API 26) and newer.
 
 ```sh
 cd android
-./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# APK: app/build/outputs/apk/release/app-release.apk
 ```
 
 Or open the `android/` folder in Android Studio and run it on a
@@ -144,6 +168,23 @@ cd android && ./gradlew testDebugUnitTest
 The Rust and Kotlin implementations are checked against the same
 protocol vectors in `tests/cross_impl_vectors.json`, so both sides
 agree byte for byte on the wire format.
+
+## Releasing
+
+Releases are built by the **Build** workflow. A plain push to
+`main` only produces test artifacts; a release is published when a
+version tag is pushed, or when the workflow is run manually:
+
+1. Bump the version in `desktop/src-tauri/tauri.conf.json`,
+   `desktop/package.json`, and `android/app/build.gradle.kts`
+   (`versionName`, and `versionCode` by one), and push to `main`.
+2. Either push a tag — `git tag v0.1.1 && git push origin v0.1.1` —
+   or open **Actions → Build → Run workflow** and enter the version
+   (`0.1.1`); the tag is created for you.
+3. The workflow builds Windows and Android, then publishes a GitHub
+   release named after the tag with the setup exe, portable exe,
+   APK and an all-in-one zip attached as direct downloads. A version
+   with a suffix, such as `0.2.0-beta.1`, is marked as a prerelease.
 
 ## License
 

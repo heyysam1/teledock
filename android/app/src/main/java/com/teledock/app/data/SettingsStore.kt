@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -32,14 +35,17 @@ class SettingsStore(context: Context) {
         val PHONE_STATIC_PUBLIC = stringPreferencesKey("phone_static_public_b64")
     }
 
+    // Decode off the main thread, and drop re-emissions where the value did
+    // not change (DataStore emits on any key change, so saving the paired
+    // PC would otherwise re-emit equal settings into the UI).
     val settings: Flow<Settings> = store.data.map { prefs ->
         prefs[Keys.SETTINGS]?.let { runCatching { json.decodeFromString<Settings>(it) }.getOrNull() }
             ?: Settings()
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     val pairedPc: Flow<PairedPc?> = store.data.map { prefs ->
         prefs[Keys.PAIRED_PC]?.let { runCatching { json.decodeFromString<PairedPc>(it) }.getOrNull() }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun saveSettings(settings: Settings) {
         store.edit { it[Keys.SETTINGS] = json.encodeToString(settings) }

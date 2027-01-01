@@ -41,13 +41,16 @@ data class FeatureStates(
     val webcam: Boolean = false
 )
 
-/** Live connection state shown on Home. Latency is only set from real pings. */
+/**
+ * Live connection state shown on Home. Measured ping latency is kept in a
+ * separate State in the UI layer, not here: it changes every 2s and must
+ * not recompose the whole app shell.
+ */
 sealed interface ConnectionState {
     data object Disconnected : ConnectionState
     data object Connecting : ConnectionState
     data class Connected(
         val pcName: String,
-        val transport: Transport,
-        val latencyMs: Long? = null
+        val transport: Transport
     ) : ConnectionState
 }

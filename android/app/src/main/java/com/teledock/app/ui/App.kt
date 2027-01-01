@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.teledock.app.BuildConfig
 import com.teledock.app.R
 import com.teledock.app.data.ConnectionState
 import com.teledock.app.data.FeatureStates
@@ -94,8 +95,12 @@ private data class PendingConfirm(
  */
 @Composable
 fun TeleDockApp(store: SettingsStore) {
-    val settings by store.settings.collectAsState(initial = Settings())
-    val pairedPc by store.pairedPc.collectAsState(initial = null)
+    val settings by store.settings.collectAsStateWithLifecycle(
+        initialValue = Settings()
+    )
+    val pairedPc by store.pairedPc.collectAsStateWithLifecycle(
+        initialValue = null
+    )
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -109,6 +114,11 @@ fun TeleDockApp(store: SettingsStore) {
     var connecting by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
     var connection by remember { mutableStateOf<ConnectionState>(ConnectionState.Disconnected) }
+    // Measured ping latency, kept apart from [connection] and passed down
+    // as a State that only the small header/card composables read. Folding
+    // it into the connection state recomposed the whole app shell on every
+    // 2s pong.
+    val latencyMs = remember { mutableStateOf<Long?>(null) }
     var liveSession by remember { mutableStateOf<LiveSession?>(null) }
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
     var reconnectTriedFor by remember { mutableStateOf<String?>(null) }
@@ -446,6 +456,7 @@ fun TeleDockApp(store: SettingsStore) {
             // typing into the PC unprompted.
             keyboardSender.deferOwedKeys()
         }
+        latencyMs.value = null
         connection = ConnectionState.Connected(pc.name, session.transport)
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -453,7 +464,7 @@ fun TeleDockApp(store: SettingsStore) {
                     MessageType.HELLO,
                     HelloPayload(
                         deviceName = Build.MODEL ?: "Android",
-                        appVersion = "0.1.0",
+                        appVersion = BuildConfig.VERSION_NAME,
                         protocolVersion = 1,
                         features = mapOf(
                             "keyboard" to true,
@@ -513,10 +524,7 @@ fun TeleDockApp(store: SettingsStore) {
                             val latency = System.currentTimeMillis() - pong.sentAtMs
                             withContext(Dispatchers.Main) {
                                 if (liveSession === session) {
-                                    connection = ConnectionState.Connected(
-                                        pc.name, session.transport,
-                                        latency.coerceAtLeast(0)
-                                    )
+                                    latencyMs.value = latency.coerceAtLeast(0)
                                 }
                             }
                         }
@@ -591,6 +599,7 @@ fun TeleDockApp(store: SettingsStore) {
                             sessionGeneration.incrementAndGet()
                         composeTracker.cancel()
                         connection = ConnectionState.Disconnected
+                        latencyMs.value = null
                         featureStates = FeatureStates()
                         // Text stays in the box; unacked edits become an
                         // explicit not-sent state, never replayed.
@@ -846,6 +855,7 @@ fun TeleDockApp(store: SettingsStore) {
                 Tab.HOME -> if (keyboardOpen) {
                     KeyboardScreen(
                         connection = connection,
+                        latencyMs = latencyMs,
                         mode = settings.keyboardMode,
                         text = keyboardText,
                         errorCode = keyboardError,
@@ -921,6 +931,7 @@ fun TeleDockApp(store: SettingsStore) {
                 } else {
                     HomeScreen(
                         connection = connection,
+                        latencyMs = latencyMs,
                         pairedPc = pairedPc,
                         features = featureStates,
                         onPairClick = { tab = Tab.PAIR },

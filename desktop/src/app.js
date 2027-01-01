@@ -2,7 +2,7 @@
 
 /* Tele Dock desktop frontend (vanilla). All UI text comes from i18n/*.json. */
 
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "0.1.1";
 const LANGS = [
   { code: "en", rtl: false }, { code: "bn", rtl: false }, { code: "hi", rtl: false },
   { code: "ur", rtl: true }, { code: "ar", rtl: true }, { code: "es", rtl: false },
@@ -823,6 +823,8 @@ function bindPriorityDrag() {
   state.strings = window.TELE_DOCK_STRINGS_EN || {};
   applyLocale();
   render();
+  /* First paint is on screen: drop the boot overlay, tell Rust. */
+  if (window.__TELE_DOCK_BOOT__) window.__TELE_DOCK_BOOT__.ready();
   state.settings = await backendLoadSettings();
   state.lastSavedSettings = structuredClone(state.settings);
   /* Preview-only overrides for screenshots; never persisted. */

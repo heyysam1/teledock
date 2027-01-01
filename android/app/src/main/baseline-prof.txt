@@ -1,0 +1,10 @@
+# Baseline profile rules for the cold-start path: activity creation and the
+# first composition. The Compose and Material3 libraries bundle their own
+# profiles, which ProfileInstaller installs together with these.
+# Regenerate with a Macrobenchmark BaselineProfileRule run on a device when
+# one is available; until then keep this list to signatures that are known
+# to exist.
+HSPLcom/teledock/app/MainActivity;-><init>()V
+HSPLcom/teledock/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/teledock/app/data/SettingsStore;-><init>(Landroid/content/Context;)V
+HSPLcom/teledock/app/ui/AppKt;->TeleDockApp(Lcom/teledock/app/data/SettingsStore;Landroidx/compose/runtime/Composer;I)V

@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,9 @@ import com.teledock.app.ui.theme.TeleDockTheme
 @Composable
 fun KeyboardScreen(
     connection: ConnectionState,
+    // Read only inside the header pill, so a fresh pong every 2s does not
+    // recompose the whole keyboard screen.
+    latencyMs: State<Long?>,
     mode: KeyboardMode,
     text: String,
     errorCode: String?,
@@ -86,40 +90,7 @@ fun KeyboardScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TdBackButton(onClick = onBack)
             Spacer(Modifier.width(8.dp))
-            // Header pill: real PC name · transport · measured ms.
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TdStatusDot(active = connected != null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (connected != null) {
-                        buildString {
-                            append(connected.pcName)
-                            append(" · ")
-                            append(
-                                stringResource(
-                                    when (connected.transport) {
-                                        Transport.WIFI -> R.string.transport_wifi
-                                        Transport.BLUETOOTH -> R.string.transport_bluetooth
-                                        Transport.USB -> R.string.transport_usb
-                                    }
-                                )
-                            )
-                            connected.latencyMs?.let { append(" · $it ms") }
-                        }
-                    } else {
-                        stringResource(R.string.keyboard_not_connected)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            KeyboardHeaderPill(connected = connected, latencyMs = latencyMs)
             Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = { previewOpen = true },
@@ -378,12 +349,56 @@ private fun KeyButton(
     }
 }
 
+
+/** Header pill: real PC name, transport, measured ms. */
+@Composable
+private fun KeyboardHeaderPill(
+    connected: ConnectionState.Connected?,
+    latencyMs: State<Long?>
+) {
+    val latency by latencyMs
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TdStatusDot(active = connected != null)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (connected != null) {
+                buildString {
+                    append(connected.pcName)
+                    append(" · ")
+                    append(
+                        stringResource(
+                            when (connected.transport) {
+                                Transport.WIFI -> R.string.transport_wifi
+                                Transport.BLUETOOTH -> R.string.transport_bluetooth
+                                Transport.USB -> R.string.transport_usb
+                            }
+                        )
+                    )
+                    latency?.let { append(" · $it ms") }
+                }
+            } else {
+                stringResource(R.string.keyboard_not_connected)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
 @Preview(showBackground = true, widthDp = 400, heightDp = 800)
 @Composable
 private fun KeyboardScreenDarkPreview() {
     TeleDockTheme(themeMode = ThemeMode.DARK) {
         KeyboardScreen(
-            connection = ConnectionState.Connected("DESKTOP-PC", Transport.WIFI, 12),
+            connection = ConnectionState.Connected("DESKTOP-PC", Transport.WIFI),
+            latencyMs = remember { mutableStateOf(12L) },
             mode = KeyboardMode.LIVE,
             text = "আমি এখন লিখছি",
             errorCode = null,
@@ -401,7 +416,8 @@ private fun KeyboardScreenDarkPreview() {
 private fun KeyboardScreenLightComposePreview() {
     TeleDockTheme(themeMode = ThemeMode.LIGHT) {
         KeyboardScreen(
-            connection = ConnectionState.Connected("DESKTOP-PC", Transport.USB, 4),
+            connection = ConnectionState.Connected("DESKTOP-PC", Transport.USB),
+            latencyMs = remember { mutableStateOf(4L) },
             mode = KeyboardMode.COMPOSE,
             text = "",
             errorCode = null,

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,9 @@ import com.teledock.app.data.Transport
 @Composable
 fun HomeScreen(
     connection: ConnectionState,
+    // Read only inside the connection card, so a fresh pong every 2s does
+    // not recompose the whole screen.
+    latencyMs: State<Long?>,
     pairedPc: PairedPc?,
     features: FeatureStates,
     onPairClick: () -> Unit,
@@ -54,7 +59,7 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ConnectionCard(connection, pairedPc, onPairClick, onReconnectClick)
+        ConnectionCard(connection, latencyMs, pairedPc, onPairClick, onReconnectClick)
         FeatureBlock(
             icon = Icons.Filled.Keyboard,
             name = stringResource(R.string.feature_keyboard),
@@ -80,6 +85,7 @@ fun HomeScreen(
 @Composable
 private fun ConnectionCard(
     connection: ConnectionState,
+    latencyMs: State<Long?>,
     pairedPc: PairedPc?,
     onPairClick: () -> Unit,
     onReconnectClick: () -> Unit
@@ -100,9 +106,10 @@ private fun ConnectionCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+            val latency by latencyMs
             val detail = when (connection) {
                 is ConnectionState.Connected -> transportLabel(connection.transport) +
-                    (connection.latencyMs?.let { " · $it ms" } ?: "")
+                    (latency?.let { " · $it ms" } ?: "")
                 else -> pairedPc?.name ?: stringResource(R.string.home_pair_hint)
             }
             Spacer(Modifier.height(6.dp))

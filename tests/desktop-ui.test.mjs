@@ -12,7 +12,7 @@ const strings = {
   bn: JSON.parse(readFileSync(new URL("../desktop/src/i18n/bn.json", import.meta.url), "utf8")),
 };
 
-async function loadApp({ search = "", storedSettings = null, tauri = null, fetchFails = false } = {}) {
+async function loadApp({ search = "", storedSettings = null, tauri = null, fetchFails = false, boot = null } = {}) {
   const handlers = {};
   const appEl = {
     addEventListener(type, fn) { handlers[type] = fn; },
@@ -41,6 +41,7 @@ async function loadApp({ search = "", storedSettings = null, tauri = null, fetch
     window: {
       TELE_DOCK_STRINGS_EN: strings.en,
       ...(tauri ? { __TAURI__: tauri.bridge } : {}),
+      ...(boot ? { __TELE_DOCK_BOOT__: boot } : {}),
     },
     location: { search },
     localStorage: {
@@ -312,4 +313,128 @@ test("renders even when fetch and backend settings both fail", async () => {
   const { html } = await loadApp({ tauri, fetchFails: true });
   assert.match(html(), /Tele/);
   assert.match(html(), /Keyboard/);
+});
+
+// Black-window fix (0.1.1): boot guard, visible window, version sync.
+const readDesktop = (rel) =>
+  readFileSync(new URL(`../desktop/${rel}`, import.meta.url), "utf8");
+
+test("version 0.1.1 is in sync everywhere it is shown or shipped", () => {
+  const conf = JSON.parse(readDesktop("src-tauri/tauri.conf.json"));
+  assert.equal(conf.version, "0.1.1");
+  assert.match(readDesktop("src-tauri/Cargo.toml"), /^version = "0\.1\.1"$/m);
+  assert.equal(JSON.parse(readDesktop("package.json")).version, "0.1.1");
+  assert.match(appJs, /const APP_VERSION = "0\.1\.1";/);
+  assert.match(readDesktop("src/boot.js"), /BOOT_VERSION = "0\.1\.1"/);
+  assert.match(readDesktop("src/index.html"), /<title>Tele Dock 0\.1\.1<\/title>/);
+  assert.match(conf.app.windows[0].title, /0\.1\.1/);
+});
+
+test("window starts visible with matching background; nsis icons set", () => {
+  const conf = JSON.parse(readDesktop("src-tauri/tauri.conf.json"));
+  const win = conf.app.windows[0];
+  // Hidden-then-shown before WebView2 first paint is the black window.
+  assert.equal(win.visible, true);
+  assert.equal(win.backgroundColor, "#0a0a0a");
+  assert.equal(conf.bundle.windows.nsis.installerIcon, "icons/icon.ico");
+  assert.equal(conf.bundle.windows.nsis.uninstallerIcon, "icons/icon.ico");
+  assert.ok(conf.bundle.icon.includes("icons/icon.ico"));
+  // CSP unchanged: boot.js is an external same-origin script.
+  assert.match(conf.app.security.csp, /script-src 'self'/);
+  assert.doesNotMatch(conf.app.security.csp, /script-src[^;]*unsafe-inline/);
+});
+
+test("index.html loads boot.js before every other script", () => {
+  const html = readDesktop("src/index.html");
+  const boot = html.indexOf('src="boot.js"');
+  assert.ok(boot >= 0 && boot < html.indexOf('src="app.js"'));
+  assert.ok(boot < html.indexOf('src="i18n-en.js"'));
+  assert.ok(boot < html.indexOf('src="qrcode.js"'));
+});
+
+function loadBoot({ withTauri = true } = {}) {
+  const handlers = {};
+  const invokes = [];
+  const timers = [];
+  const body = {
+    children: [],
+    appendChild(el) { el.parentNode = body; body.children.push(el); },
+    removeChild(el) {
+      el.parentNode = null;
+      body.children = body.children.filter((c) => c !== el);
+    },
+  };
+  const sandbox = {
+    console,
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {},
+    navigator: { userAgent: "test-webview" },
+    document: {
+      body,
+      createElement: () => ({ style: {}, textContent: "", parentNode: null }),
+    },
+    window: {
+      addEventListener: (type, fn) => { handlers[type] = fn; },
+      ...(withTauri
+        ? { __TAURI__: { core: { invoke: async (cmd, args) => { invokes.push([cmd, args]); } } } }
+        : {}),
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(readDesktop("src/boot.js"), sandbox);
+  return { sandbox, handlers, invokes, timers, body };
+}
+
+test("boot.js paints a loading line and polyfills structuredClone", () => {
+  const { sandbox, body, invokes } = loadBoot();
+  assert.equal(body.children.length, 1);
+  assert.match(body.children[0].textContent, /Loading/);
+  assert.match(body.children[0].textContent, /0\.1\.1/);
+  // The polyfill app.js depends on at top level.
+  assert.equal(typeof sandbox.window.structuredClone, "function");
+  assert.equal(
+    JSON.stringify(sandbox.window.structuredClone({ a: [1, { b: 2 }] })),
+    JSON.stringify({ a: [1, { b: 2 }] }));
+  assert.ok(invokes.some(([cmd]) => cmd === "frontend_log"));
+});
+
+test("boot.js shows startup errors on screen and logs them", () => {
+  const { handlers, body, invokes } = loadBoot();
+  handlers.error({
+    message: "structuredClone is not defined",
+    filename: "app.js", lineno: 52,
+  });
+  assert.match(body.children[0].textContent, /could not start/);
+  assert.match(body.children[0].textContent, /structuredClone is not defined/);
+  assert.ok(invokes.some(([cmd, args]) =>
+    cmd === "frontend_log" && args.level === "error" &&
+    args.message.includes("structuredClone")));
+  handlers.unhandledrejection({ reason: new Error("ipc exploded") });
+  assert.match(body.children[0].textContent, /ipc exploded/);
+});
+
+test("boot watchdog reports an app that never starts", () => {
+  const { timers, body } = loadBoot();
+  assert.equal(timers.length, 1);
+  timers[0].fn();
+  assert.match(body.children[0].textContent, /did not start/);
+});
+
+test("boot ready removes the overlay and notifies Rust", () => {
+  const { sandbox, body, invokes, handlers } = loadBoot();
+  sandbox.window.__TELE_DOCK_BOOT__.ready();
+  assert.equal(body.children.length, 0);
+  assert.ok(invokes.some(([cmd]) => cmd === "frontend_ready"));
+  // A later runtime error is logged, not painted over the live UI.
+  handlers.error({ message: "late boom", filename: "app.js", lineno: 1 });
+  assert.equal(body.children.length, 0);
+  assert.ok(invokes.some(([cmd, args]) =>
+    cmd === "frontend_log" && args.message.includes("late boom")));
+});
+
+test("app.js signals boot ready after its first render", async () => {
+  let readyCalls = 0;
+  const { html } = await loadApp({ boot: { ready: () => { readyCalls++; } } });
+  assert.match(html(), /Tele/);
+  assert.equal(readyCalls, 1);
 });

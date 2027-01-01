@@ -3,9 +3,11 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
+use std::io::Write;
 use std::net::UdpSocket;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -331,6 +333,75 @@ fn tray_label(lang: Language, key: &str) -> String {
         .ok()
         .and_then(|v| v.get(key).and_then(|s| s.as_str()).map(str::to_string))
         .unwrap_or_else(|| key.to_string())
+}
+
+/// Startup log: `<app data>/logs/startup.log`, one timestamped line per
+/// milestone, plus every frontend boot error forwarded by boot.js. This is
+/// the evidence trail for the black-window reports: if the UI ever fails to
+/// appear again, the last lines say exactly how far startup got.
+static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+static LOG_LOCK: Mutex<()> = Mutex::new(());
+
+fn init_startup_log(data_dir: &Path) {
+    if LOG_PATH.get().is_some() {
+        return;
+    }
+    let log_dir = data_dir.join("logs");
+    if std::fs::create_dir_all(&log_dir).is_err() {
+        return;
+    }
+    let path = log_dir.join("startup.log");
+    // Keep one previous generation; never let the log grow without bound.
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 512_000 {
+        let _ = std::fs::rename(&path, log_dir.join("startup.old.log"));
+    }
+    if LOG_PATH.set(path).is_ok() {
+        startup_log(&format!(
+            "=== Tele Dock {} starting (os: {}) ===",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS
+        ));
+    }
+}
+
+fn startup_log(message: &str) {
+    let Some(path) = LOG_PATH.get() else { return };
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "[{}] {}", tele_dock_core::protocol::now_ms(), message);
+    }
+}
+
+/// Frontend boot/runtime errors (boot.js) land in the startup log. No
+/// AppState dependency: this must work even if setup is still running.
+#[tauri::command]
+fn frontend_log(app: tauri::AppHandle, level: String, message: String) {
+    if LOG_PATH.get().is_none() {
+        if let Ok(dir) = app.path().app_data_dir() {
+            init_startup_log(&dir);
+        }
+    }
+    let message: String = message.chars().take(2000).collect();
+    startup_log(&format!("frontend[{level}]: {message}"));
+}
+
+/// app.js rendered its first frame. Log it (proof the UI is alive) and make
+/// sure the window is actually shown, unless the user asked for a
+/// minimized launch.
+#[tauri::command]
+fn frontend_ready(app: tauri::AppHandle) {
+    startup_log("frontend ready: first render done");
+    let launch_minimized = app
+        .try_state::<AppState>()
+        .map(|state| state.server.settings().launch_minimized)
+        .unwrap_or(false);
+    if !launch_minimized {
+        show_main(&app);
+    }
 }
 
 fn show_main(app: &tauri::AppHandle) {
@@ -704,22 +775,47 @@ fn spawn_bluetooth_listener(
 }
 
 pub fn run() {
+    // A panic after the log is up must leave a trace, not a silent window.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        startup_log(&format!("panic: {info}"));
+        default_hook(info);
+    }));
     tauri::Builder::default()
+        .on_page_load(|_window, payload| {
+            startup_log(&format!(
+                "page load {:?}: {}",
+                payload.event(),
+                payload.url()
+            ));
+        })
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let store =
-                Store::load(&data_dir.join("store.json"), &pc_name()).map_err(|e| e.to_string())?;
+            init_startup_log(&data_dir);
+            startup_log("setup: start");
+            let store = Store::load(&data_dir.join("store.json"), &pc_name()).map_err(|e| {
+                startup_log(&format!("setup: store load failed: {e}"));
+                e.to_string()
+            })?;
+            startup_log("setup: store loaded");
             // Fixed port so code-only pairing only needs the PC's IP and
             // reconnect can dial the stored address.
             let server = Arc::new(
                 DesktopServer::bind(&format!("0.0.0.0:{DEFAULT_PORT}"), store).or_else(|e| {
+                    startup_log(&format!(
+                        "setup: fixed port {DEFAULT_PORT} unavailable ({e}); using ephemeral"
+                    ));
                     eprintln!("fixed port {DEFAULT_PORT} unavailable ({e}); using ephemeral");
                     let store = Store::load(&data_dir.join("store.json"), &pc_name())
                         .map_err(|e| e.to_string())?;
                     DesktopServer::bind("0.0.0.0:0", store).map_err(|e| e.to_string())
                 })?,
             );
+            startup_log(&format!(
+                "setup: server bound on {:?}",
+                server.local_addr().ok()
+            ));
             let settings = server.settings();
             let pending_confirms: Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>> =
                 Arc::new(Mutex::new(HashMap::new()));
@@ -1037,10 +1133,22 @@ pub fn run() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            startup_log("setup: tray built");
 
-            if !settings.launch_minimized {
+            // The window starts visible (tauri.conf.json): a window created
+            // hidden and shown before WebView2 finished its first paint can
+            // stay black forever. Only a minimized launch hides it, here,
+            // after everything else is up.
+            if settings.launch_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+                startup_log("setup: launch_minimized, window hidden");
+            } else {
                 show_main(app.handle());
+                startup_log("setup: window shown");
             }
+            startup_log("setup: done");
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1069,7 +1177,9 @@ pub fn run() {
             get_keyboard_state,
             set_keyboard_feature,
             get_transport_info,
-            retry_bluetooth
+            retry_bluetooth,
+            frontend_log,
+            frontend_ready
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tele Dock");

@@ -13,8 +13,8 @@ android {
         applicationId = "com.teledock.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         // All 15 UI languages are declared; en + bn are translated, the rest
         // fall back to English resources.
         resourceConfigurations += listOf(
@@ -25,7 +25,21 @@ android {
 
     buildTypes {
         release {
+            // The build handed to testers. A debug APK is debuggable and
+            // unshrunk: Compose, the extended icon set, CameraX and ML Kit
+            // all run unoptimized under the JIT, which is felt as tap delay
+            // and jank even in a small app. Release turns on R8 shrinking
+            // and optimization plus resource shrinking, and lets ART
+            // AOT-compile from the bundled baseline profile.
+            isDebuggable = false
             isMinifyEnabled = true
+            isShrinkResources = true
+            // Signed with the debug key so the APK installs directly for
+            // testing. This is not a distribution key: a real release
+            // keystore must replace it before any public release, and
+            // builds signed with a different debug key (a fresh CI runner
+            // generates its own) cannot upgrade over an earlier install.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -71,6 +85,11 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.noise.java)
+    // Installs the baseline profiles bundled by Compose/Material3 (and
+    // src/main/baseline-prof.txt) on first run, so startup and the first
+    // taps are AOT-compiled instead of JIT-warmed. This matters for a
+    // sideloaded APK, which gets no cloud profile from Play.
+    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

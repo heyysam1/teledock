@@ -6,12 +6,13 @@
     },
     "windows": [
       {
+        "backgroundColor": "#0a0a0a",
         "center": true,
         "height": 640,
         "label": "main",
         "resizable": false,
-        "title": "Tele Dock",
-        "visible": false,
+        "title": "Tele Dock 0.1.1",
+        "visible": true,
         "width": 440
       }
     ],
@@ -32,6 +33,10 @@
       "nsis"
     ],
     "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      },
       "webviewInstallMode": {
         "type": "embedBootstrapper"
       }
@@ -39,5 +44,5 @@
   },
   "identifier": "com.teledock.desktop",
   "productName": "Tele Dock",
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

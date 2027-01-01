@@ -12,6 +12,7 @@ coroutines = "1.9.0"
 camerax = "1.4.1"
 mlkitBarcode = "17.3.0"
 noiseJava = "0.1.1"
+profileInstaller = "1.4.1"
 junit = "4.13.2"
 
 [libraries]
@@ -37,6 +38,7 @@ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning"
 # Plain-Java Noise protocol (rweather upstream, Signal fork on Maven Central,
 # MIT).
 noise-java = { group = "org.signal.forks", name = "noise-java", version.ref = "noiseJava" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileInstaller" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 

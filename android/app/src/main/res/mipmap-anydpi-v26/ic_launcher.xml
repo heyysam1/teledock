@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The icon is the orange circle alone: the foreground carries the circle
+     inside the safe zone and the background is transparent, so no black
+     shows in the corners of squircle or rounded-square launcher masks. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@android:color/transparent" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

@@ -10,9 +10,18 @@ Requires JDK 17 and the Android SDK (API 35). Runs on Android 8.0
 (API 26) and newer.
 
 ```sh
-./gradlew assembleDebug        # debug APK
+./gradlew assembleRelease      # APK for testing on a phone
+./gradlew assembleDebug        # debug APK (development only)
 ./gradlew testDebugUnitTest    # unit tests
 ```
+
+Test on a phone with the release build: a debug APK is debuggable and
+unshrunk, so taps and scrolling feel delayed even though the app is
+small. The release build is R8-shrunk, resource-shrunk and carries a
+baseline profile; it is signed with the debug key so it installs
+directly, which must be replaced with a real release keystore before
+any public release. Its APK lands in
+`app/build/outputs/apk/release/app-release.apk`.
 
 Or open this folder in Android Studio and run it on a phone.
 Dependency versions live in `gradle/libs.versions.toml`
