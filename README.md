@@ -58,6 +58,21 @@ needed.
 The Microphone and Webcam blocks in the apps are placeholders for
 the planned features; they do not capture audio or video today.
 
+## Test builds
+
+Every push to `main` builds both apps in GitHub Actions. Open the
+**Actions** tab, choose the latest **Build** run, and download the
+artifacts at the bottom of the run page:
+
+- `tele-dock-windows` — the NSIS installer (`*-setup.exe`) and the
+  standalone `tele-dock-desktop.exe`. The builds are unsigned, so
+  Windows SmartScreen may ask before running them.
+- `tele-dock-android-debug` — `tele-dock-debug.apk`, a debug-signed
+  APK for direct installation on a phone.
+
+Artifacts are kept for 14 days. To build from source instead, see
+below.
+
 ## Build and run
 
 ### Desktop (Windows)
