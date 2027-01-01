@@ -1,0 +1,23 @@
+# Rust
+**/target/
+
+# Node / Tauri
+node_modules/
+desktop/src-tauri/gen/
+
+# Android / Gradle
+.gradle/
+local.properties
+android/app/build/
+android/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

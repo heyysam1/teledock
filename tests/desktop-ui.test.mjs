@@ -1,0 +1,289 @@
+// Desktop frontend regressions (no Tauri): run with node --test
+// tests/desktop-ui.test.mjs Loads desktop/src/app.js in a stub DOM and drives
+// its real render / click paths: locked pairing state.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const appJs = readFileSync(new URL("../desktop/src/app.js", import.meta.url), "utf8");
+const strings = {
+  en: JSON.parse(readFileSync(new URL("../desktop/src/i18n/en.json", import.meta.url), "utf8")),
+  bn: JSON.parse(readFileSync(new URL("../desktop/src/i18n/bn.json", import.meta.url), "utf8")),
+};
+
+async function loadApp({ search = "", storedSettings = null, tauri = null } = {}) {
+  const handlers = {};
+  const appEl = {
+    addEventListener(type, fn) { handlers[type] = fn; },
+  };
+  let htmlValue = "";
+  let htmlChanged = false;
+  Object.defineProperty(appEl, "innerHTML", {
+    get: () => htmlValue,
+    set: (v) => { htmlValue = v; htmlChanged = true; },
+  });
+  // Fake Live Input mirror: a fresh element per render (like the real DOM),
+  // with scroll geometry the test can grow between renders to simulate new
+  // mirror text arriving.
+  let liveEl = { scrollTop: 0, scrollHeight: 1000, clientHeight: 200 };
+  let pendingMirrorHeight = null;
+  const storage = new Map();
+  if (storedSettings) storage.set("tele-dock-settings", JSON.stringify(storedSettings));
+  const timers = [];
+  const sandbox = {
+    console,
+    structuredClone,
+    URLSearchParams,
+    setInterval: () => 0,
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {},
+    window: tauri ? { __TAURI__: tauri.bridge } : {},
+    location: { search },
+    localStorage: {
+      getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, v),
+    },
+    fetch: async (url) => ({
+      json: async () => (url.includes("bn.json") ? strings.bn : strings.en),
+    }),
+    document: {
+      documentElement: { dataset: {} },
+      getElementById: (id) => (id === "app" ? appEl : null),
+      querySelector: (sel) => {
+        if (sel !== ".live-input-text" ||
+            !appEl.innerHTML.includes("live-input-text")) return null;
+        if (htmlChanged && pendingMirrorHeight !== null) {
+          liveEl = {
+            scrollTop: 0,
+            scrollHeight: pendingMirrorHeight,
+            clientHeight: 200,
+          };
+          pendingMirrorHeight = null;
+        }
+        htmlChanged = false;
+        return liveEl;
+      },
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(appJs, sandbox);
+  // Let the async init (settings + strings + first render) settle.
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  const click = (dataset) =>
+    handlers.click({ target: { closest: () => ({ dataset }) } });
+  const runTimers = () => { for (const t of timers.splice(0)) t.fn(); };
+  return {
+    html: () => appEl.innerHTML, click, storage, runTimers,
+    liveEl: () => liveEl,
+    growMirror: (h) => { pendingMirrorHeight = h; },
+    emitTauri: async (name, payload) => {
+      await tauri.listeners[name]({ payload });
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    },
+  };
+}
+
+test("locked pairing screen shows the locked state, no QR/code/manual", async () => {
+  const { html } = await loadApp({ search: "?screen=pairing&locked=1" });
+  assert.match(html(), /Pairing locked/);
+  assert.match(html(), /Try again in 300s/);
+  assert.match(html(), /id="pair-locked-countdown"/);
+  assert.doesNotMatch(html(), /Manual entry/);
+  assert.doesNotMatch(html(), /qr-frame/);
+  // All six code cells are empty placeholders while locked.
+  assert.equal(html().split("code-cell empty").length - 1, 6);
+});
+
+test("locked pairing screen in Bangla", async () => {
+  const { html } = await loadApp({ search: "?screen=pairing&locked=1&lang=bn" });
+  assert.match(html(), /পেয়ারিং বন্ধ আছে/);
+  assert.match(html(), /সেকেন্ড পর আবার চেষ্টা করুন/);
+});
+
+test("unlocked pairing screen is unchanged (manual entry, no lock text)", async () => {
+  const { html } = await loadApp({ search: "?screen=pairing" });
+  assert.match(html(), /Manual entry/);
+  assert.doesNotMatch(html(), /Pairing locked/);
+});
+
+test("reset preserves unknown fields and language, resets the rest", async () => {
+  const { click, storage } = await loadApp({
+    search: "?screen=settings",
+    storedSettings: {
+      theme: "light",
+      language: "bn",
+      future_field: { x: 1 },
+      another_unknown: "keep-me",
+    },
+  });
+  await click({ action: "reset" }); // arm
+  await click({ action: "reset" }); // confirm
+  const saved = JSON.parse(storage.get("tele-dock-settings"));
+  assert.deepEqual(saved.future_field, { x: 1 });
+  assert.equal(saved.another_unknown, "keep-me");
+  assert.equal(saved.theme, "dark");
+  assert.equal(saved.language, "bn");
+});
+
+// Desktop keyboard screen
+test("keyboard screen shows live mirror, pill order, real latency", async () => {
+  const { html } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel&kb_pc=DESKTOP-PC" +
+      "&kb_transport=wifi&kb_latency=12&kb_mirror=" +
+      encodeURIComponent("আমি এখন লিখছি"),
+  });
+  assert.match(html(), /Live input/);
+  assert.match(html(), /আমি এখন লিখছি/);
+  assert.match(html(), /Pixel · 12 ms/);
+  assert.match(html(), /DESKTOP-PC/);
+  // Pill order Wi-Fi, Bluetooth, USB.
+  const wifi = html().indexOf("Wi-Fi");
+  const bt = html().indexOf("Bluetooth");
+  const usb = html().indexOf("USB");
+  assert.ok(wifi >= 0 && wifi < bt && bt < usb, "pill order");
+  // Feature toggle on.
+  assert.match(html(), /data-action="toggle-keyboard"[^>]*aria-checked="true"|aria-checked="true"[^>]*data-action="toggle-keyboard"/);
+});
+
+test("keyboard screen disconnected shows no fake latency", async () => {
+  const { html } = await loadApp({ search: "?screen=keyboard" });
+  assert.match(html(), /No phone connected/);
+  assert.doesNotMatch(html(), /\d+ ms/);
+});
+
+test("keyboard error code shows a clear message", async () => {
+  const { html } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel&kb_error=elevated_window",
+  });
+  assert.match(html(), /runs as administrator/);
+});
+
+// Pill slide-back
+test("pill tap on unavailable path slides there and back", async () => {
+  const { html, click, runTimers } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel&kb_transport=wifi&kb_latency=9",
+  });
+  await click({ action: "pill", to: "bluetooth" });
+  // Thumb moved to Bluetooth (index 1) right after the tap.
+  assert.match(html(), /--pill-index:1/);
+  runTimers();
+  // ...and back to the active Wi-Fi (index 0).
+  assert.match(html(), /--pill-index:0/);
+  // Tapping the live path does not schedule a revert.
+  await click({ action: "pill", to: "wifi" });
+  assert.match(html(), /--pill-index:0/);
+});
+
+test("home keyboard card shows real on state when connected", async () => {
+  const { html } = await loadApp({
+    search: "?screen=home&kb_connected=1&kb_phone=Pixel&kb_transport=usb&kb_latency=4",
+  });
+  assert.match(html(), /Pixel connected/);
+  assert.match(html(), />On</);
+});
+
+test("settings keyboard rows exist and mode choice saves", async () => {
+  const { html, click, storage } = await loadApp({ search: "?screen=settings" });
+  assert.match(html(), /Paste long text/);
+  assert.match(html(), /Shift \+ Enter/);
+  await click({ action: "setting-choice", key: "keyboard_mode", to: "compose" });
+  const saved = JSON.parse(storage.get("tele-dock-settings"));
+  assert.equal(saved.keyboard_mode, "compose");
+});
+
+test("en and bn desktop strings have identical keys", async () => {
+  assert.deepEqual(Object.keys(strings.en).sort(), Object.keys(strings.bn).sort());
+});
+
+test("bluetooth pairing tab shows unavailable state honestly", async () => {
+  const { html } = await loadApp({ search: "?screen=pairing&tab=bluetooth" });
+  assert.match(html(), /Bluetooth is not available on this PC/);
+  assert.doesNotMatch(html(), /Turn on Bluetooth on your phone/);
+});
+
+test("bluetooth pairing tab shows steps when available", async () => {
+  const { html } = await loadApp({
+    search: "?screen=pairing&tab=bluetooth&kb_connected=1&bt_available=1",
+  });
+  assert.match(html(), /Turn on Bluetooth on your phone/);
+  assert.doesNotMatch(html(), /not available/);
+});
+
+test("keyboard screen has no bottom nav", async () => {
+  const { html } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel",
+  });
+  assert.doesNotMatch(html(), /bottom-nav/);
+});
+
+test("live mirror follows new text at the bottom, preserves scroll-up", async () => {
+  const { click, liveEl, growMirror } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel&kb_transport=wifi" +
+      "&kb_mirror=" + encodeURIComponent("লম্বা লেখা"),
+  });
+  // First render: mirror is at the bottom (following).
+  assert.equal(liveEl().scrollTop, liveEl().scrollHeight);
+  // New text grows the mirror while at the bottom: follow it.
+  liveEl().scrollTop = liveEl().scrollHeight - liveEl().clientHeight;
+  growMirror(1400);
+  await click({ action: "pill", to: "wifi" }); // forces a render
+  assert.equal(liveEl().scrollTop, 1400);
+  // User scrolled up to read: new text must not yank the view down.
+  liveEl().scrollTop = 100;
+  growMirror(1800);
+  await click({ action: "pill", to: "wifi" });
+  assert.equal(liveEl().scrollTop, 100);
+});
+
+test("keyboard not-claimed error shows a clear message", async () => {
+  const { html } = await loadApp({
+    search: "?screen=keyboard&kb_connected=1&kb_phone=Pixel&kb_error=keyboard_not_claimed",
+  });
+  assert.match(html(), /not connected yet/);
+});
+
+test("transport-changed event refreshes bluetooth availability in place", async () => {
+  // Bind settles after the pairing tab rendered unavailable: the transport-
+  // changed event must refresh and re-render to the available steps without a
+  // tab switch.
+  let bluetoothAvailable = false;
+  const listeners = {};
+  const tauri = {
+    listeners,
+    bridge: {
+      core: {
+        invoke: async (cmd) => {
+          if (cmd === "get_settings") return {};
+          if (cmd === "get_pairing_info") return {
+            code: "123456", qr_payload: "{}", pc_name: "PC",
+            fingerprint: "abcd", fingerprint_short: "abcd",
+            host: "192.168.1.2", port: 47123, expires_at_ms: null,
+            locked: false, locked_until_ms: null,
+            usb_host: null, bluetooth_available: bluetoothAvailable,
+          };
+          if (cmd === "get_transport_info") return {
+            usb_host: null, bluetooth_available: bluetoothAvailable,
+          };
+          if (cmd === "list_devices") return [];
+          if (cmd === "get_connection_state") return { connected_device_ids: [] };
+          return null;
+        },
+      },
+      event: { listen: (name, fn) => { listeners[name] = fn; } },
+    },
+  };
+  const { html, emitTauri } = await loadApp({
+    search: "?screen=pairing&tab=bluetooth",
+    tauri,
+  });
+  assert.match(html(), /Bluetooth is not available on this PC/);
+  bluetoothAvailable = true;
+  await emitTauri("transport-changed", true);
+  assert.match(html(), /Turn on Bluetooth on your phone/);
+  assert.doesNotMatch(html(), /not available/);
+  // Accept loop death flips it back just as honestly.
+  bluetoothAvailable = false;
+  await emitTauri("transport-changed", false);
+  assert.match(html(), /Bluetooth is not available on this PC/);
+});

@@ -1,0 +1,16 @@
+{
+  "description": "Tele Dock desktop app (Tauri shell, vanilla frontend)",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "name": "tele-dock-desktop",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "preview": "python3 -m http.server 8471 --directory src",
+    "tauri": "tauri"
+  },
+  "version": "0.1.0",
+  "license": "GPL-3.0-only"
+}

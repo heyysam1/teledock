@@ -1,0 +1,267 @@
+package com.teledock.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.teledock.app.R
+import com.teledock.app.ui.theme.TdColors
+import com.teledock.app.ui.theme.TdShape
+
+/** Flat card, 24dp radius, hairline border. No shadow, no gradient. */
+@Composable
+fun TdCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(TdShape.CardRadius)),
+        shape = RoundedCornerShape(TdShape.CardRadius),
+        color = MaterialTheme.colorScheme.surface,
+        content = content
+    )
+}
+
+/** Filled icon in a 12dp-radius square, as in the design blocks. */
+@Composable
+fun TdIconSquare(icon: ImageVector, contentDescription: String?, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(TdShape.IconSquareRadius))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+/** Pill primary button, solid accent. */
+@Composable
+fun TdPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = TdColors.Accent,
+            contentColor = Color.White,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    ) {
+        Text(text = text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Pill toggle; accent when on. */
+@Composable
+fun TdSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = TdColors.Accent,
+            checkedBorderColor = TdColors.Accent,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline
+        )
+    )
+}
+
+/** Small minimal back button (Android screens, ). */
+@Composable
+fun TdBackButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.action_back),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/** Status dot: accent when live/connected, secondary otherwise. */
+@Composable
+fun TdStatusDot(active: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(
+                if (active) TdColors.Accent else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+    )
+}
+
+/** Settings row: label left, control right. */
+@Composable
+fun TdSettingRow(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TdIconSquare(icon = icon, contentDescription = null)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        trailing()
+    }
+}
+
+/**
+ * Connection pill: Wi-Fi, Bluetooth, USB in that order, solid accent thumb
+ * sliding to the displayed path.
+ */
+@androidx.compose.runtime.Composable
+fun TdConnectionPill(
+    active: com.teledock.app.data.Transport?,
+    modifier: Modifier = Modifier
+) {
+    var display by androidx.compose.runtime.remember(active) {
+        androidx.compose.runtime.mutableStateOf(active)
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val labels = mapOf(
+        com.teledock.app.data.Transport.WIFI to R.string.transport_wifi,
+        com.teledock.app.data.Transport.BLUETOOTH to R.string.transport_bluetooth,
+        com.teledock.app.data.Transport.USB to R.string.transport_usb
+    )
+    val icons = mapOf(
+        com.teledock.app.data.Transport.WIFI to
+            androidx.compose.material.icons.Icons.Filled.Wifi,
+        com.teledock.app.data.Transport.BLUETOOTH to
+            androidx.compose.material.icons.Icons.Filled.Bluetooth,
+        com.teledock.app.data.Transport.USB to
+            androidx.compose.material.icons.Icons.Filled.Usb
+    )
+    val order = com.teledock.app.protocol.TransportClassify.PILL_ORDER
+    val index = order.indexOf(display)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .padding(4.dp)
+    ) {
+        if (index >= 0) {
+            val fraction by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = index.toFloat(),
+                animationSpec = androidx.compose.animation.core.tween(180),
+                label = "pill"
+            )
+            val thumbWidth = (maxWidth - 8.dp) / order.size
+            Box(
+                Modifier
+                    .width(thumbWidth)
+                    .align(Alignment.CenterStart)
+                    .offset(x = thumbWidth * fraction)
+                    .clip(CircleShape)
+                    .background(TdColors.Accent)
+                    .padding(vertical = 20.dp)
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            order.forEach { transport ->
+                val selected = display == transport
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .clickable {
+                            val decision =
+                                com.teledock.app.protocol.TransportClassify
+                                    .pillTap(active, transport)
+                            display = decision.display
+                            if (decision.revert) {
+                                scope.launch {
+                                    kotlinx.coroutines.delay(380)
+                                    display = active
+                                }
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = icons.getValue(transport),
+                            contentDescription = null,
+                            tint = if (selected) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(labels.getValue(transport)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (selected) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

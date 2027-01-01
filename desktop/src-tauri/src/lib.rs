@@ -1,0 +1,1115 @@
+//! Tele Dock desktop shell: window, tray, and commands backed by
+//! tele-dock-core.
+
+use serde::Serialize;
+use std::collections::HashMap;
+use std::net::UdpSocket;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, State, WindowEvent};
+use tele_dock_core::keyboard::codes;
+use tele_dock_core::pairing::fingerprint_short_from_hex;
+use tele_dock_core::protocol::{
+    AckPayload, ConnectionStatePayload, ErrorPayload, FeatureStatePayload, HelloPayload,
+    MessageType, PingPayload, PROTOCOL_VERSION,
+};
+use tele_dock_core::settings::{Language, Settings};
+use tele_dock_core::storage::{PairedDevice, Store};
+use tele_dock_core::{
+    BluetoothAvailability, DesktopServer, InjectOptions, KeyboardContext, KeyboardHub,
+    KeyboardOutcome, KeyboardQueue, KeyboardReceiver, Session, SessionWriter, StreamKind,
+    DEFAULT_PORT,
+};
+
+struct AppState {
+    server: Arc<DesktopServer>,
+    /// Pending pairing confirmations: id -> answer channel.
+    pending_confirms: Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>>,
+    tray_status: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_keyboard: Mutex<Option<MenuItem<tauri::Wry>>>,
+    hub: KeyboardHub,
+    /// Kept alive for the app's lifetime; sessions submit through clones.
+    #[allow(dead_code)]
+    queue: Arc<KeyboardQueue>,
+    /// Live session writers by device id (feature_state pushes, acks).
+    writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>,
+    keyboard: Arc<Mutex<KeyboardUiState>>,
+    bluetooth: BluetoothAvailability,
+}
+
+/// Real keyboard/connection state for the Keyboard screen and Home.
+#[derive(Serialize, Clone, Default)]
+struct KeyboardUiState {
+    connected: bool,
+    device_id: Option<String>,
+    phone_name: Option<String>,
+    pc_name: String,
+    /// "wifi" | "bluetooth" | "usb" when connected.
+    transport: Option<String>,
+    latency_ms: Option<u64>,
+    feature_on: bool,
+    /// Live Input mirror text (top-anchored in the UI).
+    mirror: String,
+    /// Last keyboard error code (keyboard_busy, elevated_window,...).
+    error_code: Option<String>,
+    bluetooth_available: bool,
+    /// Session owning this UI state; another session must not tear it down.
+    #[serde(skip)]
+    session_id: u64,
+}
+
+/// What the Pairing screen needs. `qr_payload` is the exact JSON the phone
+/// scans; `code` is the 6-digit manual-entry code for the same offer.
+#[derive(Serialize)]
+struct PairingInfo {
+    code: String,
+    qr_payload: String,
+    pc_name: String,
+    fingerprint: String,
+    fingerprint_short: String,
+    host: String,
+    port: u16,
+    expires_at_ms: Option<i64>,
+    /// Pairing lock state: while locked the screen shows the locked state
+    /// with a countdown instead of a QR/code that cannot pair.
+    locked: bool,
+    locked_until_ms: Option<i64>,
+    /// PC address on the USB-tethering subnet when one is actually present
+    /// (192.168.42.x); None means tethering is not up.
+    usb_host: Option<String>,
+    bluetooth_available: bool,
+}
+
+#[derive(Serialize, Clone)]
+struct PairingRequestEvent {
+    id: u64,
+    phone_name: String,
+    phone_fingerprint_short: String,
+    pc_fingerprint_short: String,
+    pattern: String,
+    /// When this confirmation stops waiting (60s), for the UI countdown.
+    expires_at_ms: i64,
+}
+
+#[derive(Serialize)]
+struct ConnectionStateInfo {
+    connected_device_ids: Vec<String>,
+}
+
+#[tauri::command]
+fn get_settings(state: State<'_, AppState>) -> Settings {
+    state.server.settings()
+}
+
+#[tauri::command]
+fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    state
+        .server
+        .update_settings(settings)
+        .map_err(|e| e.to_string())?;
+    push_settings(&state.writers, &state.server.settings());
+    Ok(())
+}
+
+/// Push settings_sync to every connected phone writer.
+fn push_settings(writers: &Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>, settings: &Settings) {
+    for (_, writer) in writers.lock().unwrap().values_mut() {
+        let _ = writer.send_payload(MessageType::SettingsSync, settings);
+    }
+}
+
+/// Fresh transport facts for the Pairing tabs (USB address, Bluetooth
+/// availability) without rotating the pairing offer.
+#[derive(Serialize)]
+struct TransportInfo {
+    usb_host: Option<String>,
+    bluetooth_available: bool,
+}
+
+#[tauri::command]
+fn get_transport_info(state: State<'_, AppState>) -> TransportInfo {
+    TransportInfo {
+        usb_host: usb_tethering_host(),
+        bluetooth_available: state.bluetooth.is_available(),
+    }
+}
+
+/// Retry the Bluetooth listener (tab opened / Bluetooth turned on).
+#[tauri::command]
+fn retry_bluetooth(app: tauri::AppHandle, state: State<'_, AppState>) -> bool {
+    attempt_bluetooth_listener(
+        app,
+        state.server.clone(),
+        state.hub.clone(),
+        state.queue.clone(),
+        state.writers.clone(),
+        state.keyboard.clone(),
+        state.bluetooth.clone(),
+    );
+    state.bluetooth.wait_settled(Duration::from_secs(10))
+}
+
+/// Start a fresh pairing offer (5 min, one-time token) and return it.
+#[tauri::command]
+fn get_pairing_info(state: State<'_, AppState>) -> PairingInfo {
+    let host = lan_host();
+    let qr = state.server.start_pairing(&host);
+    // One read for both fields, so they can never disagree at the moment the
+    // lock lifts.
+    let locked_until_ms = state.server.pairing_locked_until_ms();
+    PairingInfo {
+        code: qr.code.clone(),
+        qr_payload: qr.to_json(),
+        pc_name: qr.pc_name.clone(),
+        fingerprint_short: fingerprint_short_from_hex(&qr.fingerprint),
+        fingerprint: qr.fingerprint.clone(),
+        host: qr.host.clone(),
+        port: qr.port,
+        expires_at_ms: state.server.pairing_expires_at_ms(),
+        locked: locked_until_ms.is_some(),
+        locked_until_ms,
+        usb_host: usb_tethering_host(),
+        bluetooth_available: state.bluetooth.is_available(),
+    }
+}
+
+/// PC's own address on the Android USB-tethering subnet, found by asking the
+/// OS which local address would route to the phone's tethering gateway
+/// (192.168.42.129).
+fn usb_tethering_host() -> Option<String> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.168.42.129:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    if tele_dock_core::transport::is_usb_tethering_ip(ip) {
+        Some(ip.to_string())
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+fn get_keyboard_state(state: State<'_, AppState>) -> KeyboardUiState {
+    let mut snapshot = state.keyboard.lock().unwrap().clone();
+    snapshot.mirror = state.hub.mirror();
+    snapshot.error_code = state
+        .hub
+        .last_error_code()
+        .map(|c| c.to_string())
+        .or(snapshot.error_code);
+    snapshot.bluetooth_available = state.bluetooth.is_available();
+    snapshot
+}
+
+/// Keyboard feature on/off for the connected phone (desktop decides; the
+/// phone is told via feature_state).
+#[tauri::command]
+fn set_keyboard_feature(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    on: bool,
+) -> Result<bool, String> {
+    let device_id = state
+        .keyboard
+        .lock()
+        .unwrap()
+        .device_id
+        .clone()
+        .ok_or_else(|| "no phone connected".to_string())?;
+    let value = state
+        .server
+        .set_device_feature(&device_id, "keyboard", on)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "unknown device".to_string())?;
+    if !on {
+        // Release as a queue barrier (session 0 = desktop-forced), never
+        // directly on the hub: queued edits ahead of it are decided in wire
+        // order.
+        let _ = state.queue.submit_release(KeyboardContext::new(&device_id));
+    }
+    {
+        let mut keyboard = state.keyboard.lock().unwrap();
+        keyboard.feature_on = value;
+    }
+    if let Some((_, writer)) = state.writers.lock().unwrap().get_mut(&device_id) {
+        let _ = writer.send_payload(
+            MessageType::FeatureState,
+            &FeatureStatePayload {
+                feature: "keyboard".into(),
+                on: value,
+                mode: Some(mode_str(&state.server.settings()).into()),
+            },
+        );
+    }
+    emit_keyboard_state(&app, &state.hub, &state.keyboard, &state.bluetooth);
+    refresh_connection_ui(&app, &state.server);
+    Ok(value)
+}
+
+fn mode_str(settings: &Settings) -> &'static str {
+    match settings.keyboard_mode {
+        tele_dock_core::settings::KeyboardMode::Live => "live",
+        tele_dock_core::settings::KeyboardMode::Compose => "compose",
+    }
+}
+
+fn emit_keyboard_state(
+    app: &tauri::AppHandle,
+    hub: &KeyboardHub,
+    keyboard: &Arc<Mutex<KeyboardUiState>>,
+    bluetooth: &BluetoothAvailability,
+) {
+    let mut snapshot = keyboard.lock().unwrap().clone();
+    snapshot.mirror = hub.mirror();
+    if let Some(code) = hub.last_error_code() {
+        snapshot.error_code = Some(code.to_string());
+    }
+    snapshot.bluetooth_available = bluetooth.is_available();
+    let _ = app.emit("keyboard-state", snapshot);
+}
+
+/// Real live-session state for Home / Devices (never a dummy).
+#[tauri::command]
+fn get_connection_state(state: State<'_, AppState>) -> ConnectionStateInfo {
+    ConnectionStateInfo {
+        connected_device_ids: state.server.connected_device_ids(),
+    }
+}
+
+/// Answer a pairing confirmation shown in the UI.
+#[tauri::command]
+fn respond_pairing(state: State<'_, AppState>, id: u64, accept: bool) {
+    if let Some(sender) = state.pending_confirms.lock().unwrap().remove(&id) {
+        let _ = sender.send(accept);
+    }
+}
+
+#[tauri::command]
+fn list_devices(state: State<'_, AppState>) -> Vec<PairedDevice> {
+    state.server.devices()
+}
+
+#[tauri::command]
+fn revoke_device(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.server.revoke(&id).map_err(|e| e.to_string())
+}
+
+/// Permanently forget a revoked device (core refuses active devices).
+#[tauri::command]
+fn delete_device(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.server.delete_device(&id).map_err(|e| e.to_string())
+}
+
+/// LAN address the phone should dial, via the UDP-connect trick (no packet is
+/// sent).
+fn lan_host() -> String {
+    UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| {
+            s.connect("8.8.8.8:80")?;
+            s.local_addr()
+        })
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".to_string())
+}
+
+fn pc_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "Tele Dock".to_string())
+}
+
+/// Tray labels come from the same i18n files as the UI (en/bn complete; the
+/// other 13 languages fall back to English ).
+fn tray_label(lang: Language, key: &str) -> String {
+    let raw = match lang {
+        Language::Bn => include_str!("../../src/i18n/bn.json"),
+        _ => include_str!("../../src/i18n/en.json"),
+    };
+    serde_json::from_str::<serde_json::Value>(raw)
+        .ok()
+        .and_then(|v| v.get(key).and_then(|s| s.as_str()).map(str::to_string))
+        .unwrap_or_else(|| key.to_string())
+}
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// Refresh tray status + notify the UI from the real session state.
+fn refresh_connection_ui(app: &tauri::AppHandle, server: &DesktopServer) {
+    let connected = server.connected_device_ids();
+    let devices = server.devices();
+    let lang = server.settings().language;
+    let label = connected
+        .first()
+        .and_then(|id| devices.iter().find(|d| &d.id == id))
+        .map(|d| tray_label(lang, "home_connected").replace("{phone}", &d.name))
+        .unwrap_or_else(|| tray_label(lang, "home_no_phone"));
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Some(item) = state.tray_status.lock().unwrap().as_ref() {
+            let _ = item.set_text(label);
+        }
+        // Tray keyboard row carries the real feature state.
+        let keyboard_label = match connected.first() {
+            Some(id) => format!(
+                "{} — {}",
+                tray_label(lang, "feature_keyboard"),
+                tray_label(
+                    lang,
+                    if server.device_feature(id, "keyboard") {
+                        "feature_on"
+                    } else {
+                        "feature_off"
+                    },
+                )
+            ),
+            None => format!(
+                "{} — {}",
+                tray_label(lang, "feature_keyboard"),
+                tray_label(lang, "feature_waiting")
+            ),
+        };
+        if let Some(item) = state.tray_keyboard.lock().unwrap().as_ref() {
+            let _ = item.set_text(keyboard_label);
+        }
+    }
+    let _ = app.emit("connection-changed", connected);
+}
+
+/// Queue context for one session: identity plus the live feature/revocation
+/// check the worker re-runs at process time.
+fn keyboard_ctx(server: &Arc<DesktopServer>, device_id: &str, session_id: u64) -> KeyboardContext {
+    let settings = server.settings();
+    let live_server = server.clone();
+    KeyboardContext {
+        device_id: device_id.to_string(),
+        session_id,
+        feature_on: server.device_feature(device_id, "keyboard"),
+        live_check: Some(Arc::new(move |id: &str| {
+            tele_dock_core::keyboard::LiveCheck {
+                feature_on: live_server.device_feature(id, "keyboard"),
+                revoked: live_server
+                    .devices()
+                    .iter()
+                    .find(|d| d.id == id)
+                    .map(|d| d.revoked)
+                    .unwrap_or(true),
+            }
+        })),
+        options: InjectOptions {
+            newline: settings.newline_behavior,
+            paste_long_text: settings.keyboard_paste_long_text,
+        },
+        per_app_enabled: settings.keyboard_per_app_enabled,
+        app_rules: server.keyboard_app_rules(),
+    }
+}
+
+/// One authenticated phone session: hello, ping/pong latency, settings_sync,
+/// feature_state, and keyboard messages into the ordered injection queue (ack
+/// only after injection).
+#[allow(clippy::too_many_arguments)]
+fn serve_session(
+    app: tauri::AppHandle,
+    server: Arc<DesktopServer>,
+    session: Session,
+    hub: KeyboardHub,
+    queue: Arc<KeyboardQueue>,
+    writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>,
+    keyboard: Arc<Mutex<KeyboardUiState>>,
+    bluetooth: BluetoothAvailability,
+) {
+    let device_id = session.peer_id.clone().unwrap_or_default();
+    let phone_name = session.peer_name.clone();
+    let transport = session.transport_kind;
+    let session_id = session.conn_id;
+    if let Ok(writer) = session.writer() {
+        writers
+            .lock()
+            .unwrap()
+            .insert(device_id.clone(), (session_id, writer));
+    }
+    {
+        // A second session must not overwrite the first session's UI state;
+        // same-device reconnect replaces its own.
+        let mut state = keyboard.lock().unwrap();
+        if !state.connected || state.device_id.as_deref() == Some(device_id.as_str()) {
+            state.connected = true;
+            state.session_id = session_id;
+            state.device_id = Some(device_id.clone());
+            state.phone_name = Some(phone_name.clone());
+            state.pc_name = pc_name();
+            state.transport = Some(transport.as_str().to_string());
+            state.latency_ms = None;
+            state.feature_on = server.device_feature(&device_id, "keyboard");
+            state.error_code = None;
+        }
+    }
+    refresh_connection_ui(&app, &server);
+    emit_keyboard_state(&app, &hub, &keyboard, &bluetooth);
+
+    let (mut reader, mut writer) = session.split();
+
+    // Desktop-initiated ping every 2s; the pong echo gives the real round-
+    // trip latency shown in the pill/tray.
+    if let Ok(mut ping_writer) = writer.try_clone() {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let sent = tele_dock_core::protocol::now_ms();
+            if ping_writer
+                .send_payload(MessageType::Ping, &PingPayload { sent_at_ms: sent })
+                .is_err()
+            {
+                break;
+            }
+        });
+    }
+
+    loop {
+        let env = match reader.recv(&mut writer) {
+            Ok(env) => env,
+            Err(_) => break,
+        };
+        let result: tele_dock_core::Result<u64> = match env.msg_type {
+            MessageType::Hello => {
+                let feature_on = server.device_feature(&device_id, "keyboard");
+                writer
+                    .send_payload(
+                        MessageType::Hello,
+                        &HelloPayload {
+                            device_name: pc_name(),
+                            app_version: env!("CARGO_PKG_VERSION").to_string(),
+                            protocol_version: PROTOCOL_VERSION,
+                            features: [
+                                ("keyboard".to_string(), feature_on),
+                                ("microphone".to_string(), false),
+                                ("webcam".to_string(), false),
+                            ]
+                            .into_iter()
+                            .collect(),
+                        },
+                    )
+                    .and_then(|_| {
+                        writer.send_payload(MessageType::SettingsSync, &server.settings())
+                    })
+                    .and_then(|_| {
+                        writer.send_payload(
+                            MessageType::FeatureState,
+                            &FeatureStatePayload {
+                                feature: "keyboard".into(),
+                                on: feature_on,
+                                mode: Some(mode_str(&server.settings()).into()),
+                            },
+                        )
+                    })
+                    .and_then(|_| {
+                        writer.send_payload(
+                            MessageType::ConnectionState,
+                            &ConnectionStatePayload {
+                                active: transport.as_str().to_string(),
+                                latency_ms: keyboard.lock().unwrap().latency_ms,
+                            },
+                        )
+                    })
+            }
+            MessageType::Ping => writer.send(MessageType::Pong, env.payload.clone()),
+            MessageType::Pong => {
+                if let Ok(pong) = env.payload_as::<PingPayload>() {
+                    let latency =
+                        (tele_dock_core::protocol::now_ms() - pong.sent_at_ms).max(0) as u64;
+                    {
+                        let mut state = keyboard.lock().unwrap();
+                        if state.session_id == session_id {
+                            state.latency_ms = Some(latency);
+                        }
+                    }
+                    emit_keyboard_state(&app, &hub, &keyboard, &bluetooth);
+                }
+                Ok(0)
+            }
+            MessageType::SettingsSync => match env.payload_as::<Settings>() {
+                Ok(remote) => match server.merge_remote_settings(&remote) {
+                    Ok(merged) => {
+                        let _ = app.emit("settings-updated", merged.clone());
+                        writer.send_payload(MessageType::SettingsSync, &merged)
+                    }
+                    Err(e) => Err(e),
+                },
+                Err(e) => Err(e),
+            },
+            MessageType::FeatureState => {
+                // Phone entering/leaving the keyboard screen claims or
+                // releases the one keyboard slot.
+                match env.payload_as::<FeatureStatePayload>() {
+                    Ok(state) if state.feature == "keyboard" => {
+                        let ctx = keyboard_ctx(&server, &device_id, session_id);
+                        if state.on {
+                            queue.submit_claim(ctx).map(|()| 0)
+                        } else {
+                            queue.submit_release(ctx).map(|()| 0)
+                        }
+                    }
+                    _ => Ok(0),
+                }
+            }
+            MessageType::TextInsert | MessageType::Key | MessageType::Edit => {
+                let ctx = keyboard_ctx(&server, &device_id, session_id);
+                match queue.submit(env, ctx) {
+                    Ok(()) => Ok(0),
+                    Err(e) => Err(e),
+                }
+            }
+            _ => Ok(0),
+        };
+        if result.is_err() {
+            break;
+        }
+    }
+    // Session over: release the keyboard claim, drop the writer, and clear
+    // measured state so no stale latency/name stays on screen.
+    let owns_writer = writers
+        .lock()
+        .unwrap()
+        .get(&device_id)
+        .map(|(id, _)| *id == session_id)
+        .unwrap_or(false);
+    if owns_writer {
+        writers.lock().unwrap().remove(&device_id);
+    }
+    // Release through the queue, stamped with this session: edits queued
+    // before the disconnect still land in wire order, and if a reconnect
+    // already re-claimed.
+    let _ = queue.submit_release(keyboard_ctx(&server, &device_id, session_id));
+    {
+        let mut state = keyboard.lock().unwrap();
+        if state.session_id == session_id {
+            *state = KeyboardUiState {
+                pc_name: pc_name(),
+                ..Default::default()
+            };
+        }
+    }
+    drop(reader);
+    drop(writer);
+    refresh_connection_ui(&app, &server);
+    emit_keyboard_state(&app, &hub, &keyboard, &bluetooth);
+}
+
+/// Tell the UI Bluetooth availability changed (bind settled or the accept
+/// loop died) so the Pairing tab refreshes immediately instead of showing the
+/// stale state until the next tab open.
+fn emit_transport_changed(
+    app: &tauri::AppHandle,
+    hub: &KeyboardHub,
+    keyboard: &Arc<Mutex<KeyboardUiState>>,
+    bluetooth: &BluetoothAvailability,
+) {
+    emit_keyboard_state(app, hub, keyboard, bluetooth);
+    let _ = app.emit("transport-changed", bluetooth.is_available());
+}
+
+/// Attempt the Bluetooth RFCOMM listener bind (Windows only; elsewhere
+/// Bluetooth stays unavailable).
+#[allow(clippy::too_many_arguments)]
+fn attempt_bluetooth_listener(
+    app: tauri::AppHandle,
+    server: Arc<DesktopServer>,
+    hub: KeyboardHub,
+    queue: Arc<KeyboardQueue>,
+    writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>,
+    keyboard: Arc<Mutex<KeyboardUiState>>,
+    bluetooth: BluetoothAvailability,
+) {
+    #[cfg(windows)]
+    {
+        if !bluetooth.begin_attempt() {
+            return;
+        }
+        let listener = match tele_dock_core::windows_bluetooth::BluetoothListener::bind() {
+            Ok(listener) => {
+                bluetooth.mark_available();
+                emit_transport_changed(&app, &hub, &keyboard, &bluetooth);
+                listener
+            }
+            Err(e) => {
+                eprintln!("bluetooth listener unavailable: {e}");
+                bluetooth.mark_failed();
+                emit_transport_changed(&app, &hub, &keyboard, &bluetooth);
+                return;
+            }
+        };
+        std::thread::spawn(move || {
+            let mut failures = tele_dock_core::transport::AcceptFailureTracker::new(5);
+            loop {
+                match listener.accept() {
+                    Ok(stream) => {
+                        failures.record_success();
+                        let s = server.clone();
+                        let app_handle = app.clone();
+                        let hub = hub.clone();
+                        let queue = queue.clone();
+                        let writers = writers.clone();
+                        let keyboard = keyboard.clone();
+                        let bluetooth = bluetooth.clone();
+                        std::thread::spawn(move || {
+                            if let Ok(session) =
+                                s.handle_stream(Box::new(stream), StreamKind::Bluetooth)
+                            {
+                                serve_session(
+                                    app_handle, s, session, hub, queue, writers, keyboard,
+                                    bluetooth,
+                                );
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        if failures.record_error() {
+                            eprintln!("bluetooth accept loop dead: {e}");
+                            bluetooth.mark_listener_dead();
+                            emit_transport_changed(&app, &hub, &keyboard, &bluetooth);
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(500));
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, server, hub, queue, writers, keyboard, bluetooth);
+    }
+}
+
+/// Startup attempt on a background thread so a slow Bluetooth stack never
+/// delays the window; tab-open retries run synchronously.
+#[allow(clippy::too_many_arguments)]
+fn spawn_bluetooth_listener(
+    app: tauri::AppHandle,
+    server: Arc<DesktopServer>,
+    hub: KeyboardHub,
+    queue: Arc<KeyboardQueue>,
+    writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>,
+    keyboard: Arc<Mutex<KeyboardUiState>>,
+    bluetooth: BluetoothAvailability,
+) {
+    std::thread::spawn(move || {
+        attempt_bluetooth_listener(app, server, hub, queue, writers, keyboard, bluetooth)
+    });
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let store =
+                Store::load(&data_dir.join("store.json"), &pc_name()).map_err(|e| e.to_string())?;
+            // Fixed port so code-only pairing only needs the PC's IP and
+            // reconnect can dial the stored address.
+            let server = Arc::new(
+                DesktopServer::bind(&format!("0.0.0.0:{DEFAULT_PORT}"), store).or_else(|e| {
+                    eprintln!("fixed port {DEFAULT_PORT} unavailable ({e}); using ephemeral");
+                    let store = Store::load(&data_dir.join("store.json"), &pc_name())
+                        .map_err(|e| e.to_string())?;
+                    DesktopServer::bind("0.0.0.0:0", store).map_err(|e| e.to_string())
+                })?,
+            );
+            let settings = server.settings();
+            let pending_confirms: Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>> =
+                Arc::new(Mutex::new(HashMap::new()));
+
+            // Keyboard receiver queue: one worker thread injects in wire
+            // order; ack/error goes back only after injection.
+            let hub = KeyboardHub::new();
+            let writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>> =
+                Arc::new(Mutex::new(HashMap::new()));
+            let keyboard_state: Arc<Mutex<KeyboardUiState>> =
+                Arc::new(Mutex::new(KeyboardUiState {
+                    pc_name: pc_name(),
+                    ..Default::default()
+                }));
+            let bluetooth = BluetoothAvailability::new();
+            let queue = {
+                let app_handle = app.handle().clone();
+                let writers = writers.clone();
+                let hub = hub.clone();
+                let receiver_hub = hub.clone();
+                let keyboard_state = keyboard_state.clone();
+                let bluetooth = bluetooth.clone();
+                let outcome_server = server.clone();
+                let on_outcome = move |ctx: &KeyboardContext, outcome: KeyboardOutcome| {
+                    match &outcome {
+                        KeyboardOutcome::Applied { seq } => {
+                            // Ack only to the originating session.
+                            if let Some((session_id, writer)) =
+                                writers.lock().unwrap().get_mut(&ctx.device_id)
+                            {
+                                if *session_id == ctx.session_id {
+                                    let _ = writer.send_payload(
+                                        MessageType::Ack,
+                                        &AckPayload { acked_seq: *seq },
+                                    );
+                                }
+                            }
+                        }
+                        KeyboardOutcome::Rejected {
+                            seq,
+                            code,
+                            message,
+                            applied,
+                        } => {
+                            if let Some((session_id, writer)) =
+                                writers.lock().unwrap().get_mut(&ctx.device_id)
+                            {
+                                if *session_id == ctx.session_id {
+                                    let _ = writer.send_payload(
+                                        MessageType::Error,
+                                        &ErrorPayload {
+                                            code: code.to_string(),
+                                            message: message.clone(),
+                                            seq: Some(*seq),
+                                            applied_backspaces: (applied.backspaces > 0)
+                                                .then_some(applied.backspaces),
+                                            applied_text: (!applied.text.is_empty())
+                                                .then_some(applied.text.clone()),
+                                            applied_keys: (applied.keys > 0)
+                                                .then_some(applied.keys),
+                                        },
+                                    );
+                                }
+                            }
+                            // Surface injection failures on the desktop
+                            // screen too (elevated window, ).
+                            show_main(&app_handle);
+                        }
+                        KeyboardOutcome::Claimed => {
+                            // Confirm the claim to the claiming session only;
+                            // clears stale errors on the phone.
+                            if let Some((session_id, writer)) =
+                                writers.lock().unwrap().get_mut(&ctx.device_id)
+                            {
+                                if *session_id == ctx.session_id {
+                                    let _ = writer.send_payload(
+                                        MessageType::FeatureState,
+                                        &FeatureStatePayload {
+                                            feature: "keyboard".into(),
+                                            on: true,
+                                            mode: Some(mode_str(&outcome_server.settings()).into()),
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                        KeyboardOutcome::ClaimRejected { code, message } => {
+                            if let Some((session_id, writer)) =
+                                writers.lock().unwrap().get_mut(&ctx.device_id)
+                            {
+                                if *session_id == ctx.session_id {
+                                    let _ = writer.send_payload(
+                                        MessageType::Error,
+                                        &ErrorPayload {
+                                            code: code.to_string(),
+                                            message: message.clone(),
+                                            seq: None,
+                                            ..Default::default()
+                                        },
+                                    );
+                                    if *code == codes::KEYBOARD_BUSY {
+                                        let _ = writer.send_payload(
+                                            MessageType::FeatureState,
+                                            &FeatureStatePayload {
+                                                feature: "keyboard".into(),
+                                                on: false,
+                                                mode: None,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        // Release barrier done; UI refresh below is the only
+                        // reply.
+                        KeyboardOutcome::Released => {}
+                        KeyboardOutcome::Ignored => {}
+                    }
+                    emit_keyboard_state(&app_handle, &hub, &keyboard_state, &bluetooth);
+                };
+                #[cfg(windows)]
+                let receiver = KeyboardReceiver::new(
+                    receiver_hub.clone(),
+                    tele_dock_core::windows_inject::WindowsInjector::new(),
+                );
+                #[cfg(not(windows))]
+                let receiver = KeyboardReceiver::new(
+                    receiver_hub.clone(),
+                    tele_dock_core::MockInjector::new(),
+                );
+                Arc::new(KeyboardQueue::spawn(receiver, on_outcome))
+            };
+
+            app.manage(AppState {
+                server: server.clone(),
+                pending_confirms: pending_confirms.clone(),
+                tray_status: Mutex::new(None),
+                tray_keyboard: Mutex::new(None),
+                hub: hub.clone(),
+                queue: queue.clone(),
+                writers: writers.clone(),
+                keyboard: keyboard_state.clone(),
+                bluetooth: bluetooth.clone(),
+            });
+
+            // Pairing confirmation: show the phone name + codes in the UI and
+            // block this connection thread for the answer.
+            {
+                let app_handle = app.handle().clone();
+                let pending = pending_confirms.clone();
+                let next_id = Arc::new(std::sync::atomic::AtomicU64::new(1));
+                server.set_confirm_handler(Arc::new(move |confirm| {
+                    let id = next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let (sender, receiver) = mpsc::channel::<bool>();
+                    pending.lock().unwrap().insert(id, sender);
+                    show_main(&app_handle);
+                    let _ = app_handle.emit(
+                        "pairing-request",
+                        PairingRequestEvent {
+                            id,
+                            phone_name: confirm.phone_name.clone(),
+                            phone_fingerprint_short: confirm.phone_fingerprint_short.clone(),
+                            pc_fingerprint_short: confirm.pc_fingerprint_short.clone(),
+                            pattern: confirm.pattern.to_string(),
+                            expires_at_ms: tele_dock_core::protocol::now_ms() + 60_000,
+                        },
+                    );
+                    let accepted = receiver
+                        .recv_timeout(Duration::from_secs(60))
+                        .unwrap_or(false);
+                    pending.lock().unwrap().remove(&id);
+                    accepted
+                }));
+            }
+
+            // Accept loop: one thread per connection, so a silent peer
+            // (handshake timeout in core) cannot block pairing.
+            let accept_server = server.clone();
+            let accept_app = app.handle().clone();
+            {
+                let hub = hub.clone();
+                let queue = queue.clone();
+                let writers = writers.clone();
+                let keyboard_state = keyboard_state.clone();
+                let bluetooth = bluetooth.clone();
+                std::thread::spawn(move || loop {
+                    match accept_server.accept_raw() {
+                        Ok(stream) => {
+                            let s = accept_server.clone();
+                            let app_handle = accept_app.clone();
+                            let hub = hub.clone();
+                            let queue = queue.clone();
+                            let writers = writers.clone();
+                            let keyboard_state = keyboard_state.clone();
+                            let bluetooth = bluetooth.clone();
+                            std::thread::spawn(move || {
+                                if let Ok(session) = s.handle_connection(stream) {
+                                    serve_session(
+                                        app_handle,
+                                        s,
+                                        session,
+                                        hub,
+                                        queue,
+                                        writers,
+                                        keyboard_state,
+                                        bluetooth,
+                                    );
+                                }
+                            });
+                        }
+                        Err(_) => std::thread::sleep(Duration::from_millis(200)),
+                    }
+                });
+            }
+
+            // Bluetooth RFCOMM listener (Windows): same Noise session and
+            // pairing verification as TCP.
+            spawn_bluetooth_listener(
+                app.handle().clone(),
+                server.clone(),
+                hub.clone(),
+                queue.clone(),
+                writers.clone(),
+                keyboard_state.clone(),
+                bluetooth.clone(),
+            );
+
+            // Tray
+            let lang = settings.language;
+            let label = |key: &str| tray_label(lang, key);
+            let status =
+                MenuItem::with_id(app, "status", label("home_no_phone"), false, None::<&str>)?;
+            let sep1 = PredefinedMenuItem::separator(app)?;
+            let keyboard = MenuItem::with_id(
+                app,
+                "keyboard",
+                format!(
+                    "{} — {}",
+                    label("feature_keyboard"),
+                    label("feature_waiting")
+                ),
+                true,
+                None::<&str>,
+            )?;
+            let microphone = MenuItem::with_id(
+                app,
+                "microphone",
+                format!(
+                    "{} — {}",
+                    label("feature_microphone"),
+                    label("feature_waiting")
+                ),
+                false,
+                None::<&str>,
+            )?;
+            let webcam = MenuItem::with_id(
+                app,
+                "webcam",
+                format!("{} — {}", label("feature_webcam"), label("feature_waiting")),
+                false,
+                None::<&str>,
+            )?;
+            let sep2 = PredefinedMenuItem::separator(app)?;
+            let open = MenuItem::with_id(app, "open", label("tray_open"), true, None::<&str>)?;
+            let settings_item =
+                MenuItem::with_id(app, "settings", label("tray_settings"), true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", label("tray_quit"), true, None::<&str>)?;
+            if let Some(state) = app.try_state::<AppState>() {
+                *state.tray_status.lock().unwrap() = Some(status.clone());
+                *state.tray_keyboard.lock().unwrap() = Some(keyboard.clone());
+            }
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &status,
+                    &sep1,
+                    &keyboard,
+                    &microphone,
+                    &webcam,
+                    &sep2,
+                    &open,
+                    &settings_item,
+                    &quit,
+                ],
+            )?;
+
+            let mut tray = TrayIconBuilder::with_id("main")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .tooltip("Tele Dock")
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => show_main(app),
+                    "keyboard" => {
+                        show_main(app);
+                        let _ = app.emit("open-keyboard", ());
+                    }
+                    "settings" => {
+                        show_main(app);
+                        let _ = app.emit("open-settings", ());
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+
+            if !settings.launch_minimized {
+                show_main(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let minimize = window
+                    .app_handle()
+                    .state::<AppState>()
+                    .server
+                    .settings()
+                    .minimize_to_tray;
+                if minimize {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings,
+            set_settings,
+            get_pairing_info,
+            list_devices,
+            revoke_device,
+            delete_device,
+            get_connection_state,
+            respond_pairing,
+            get_keyboard_state,
+            set_keyboard_feature,
+            get_transport_info,
+            retry_bluetooth
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Tele Dock");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tele_dock_core::{DesktopServer, PhoneClient, Store};
+
+    #[test]
+    fn settings_push_reaches_connected_phone() {
+        let dir =
+            std::env::temp_dir().join(format!("tele-dock-desktop-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::load(&dir.join("store.json"), "Test-PC").unwrap();
+        let server = Arc::new(DesktopServer::bind("127.0.0.1:0", store).unwrap());
+        let qr = server.start_pairing("127.0.0.1");
+        let accept = {
+            let server = server.clone();
+            std::thread::spawn(move || server.accept_one())
+        };
+        let phone = PhoneClient::new("Mock Phone").unwrap();
+        let mut client = phone.pair_with_qr(&qr).unwrap();
+        let desktop = accept.join().unwrap().unwrap();
+        let writers: Arc<Mutex<HashMap<String, (u64, SessionWriter)>>> =
+            Arc::new(Mutex::new(HashMap::from([(
+                desktop.peer_id.clone().unwrap(),
+                (desktop.conn_id, desktop.writer().unwrap()),
+            )])));
+        let mut settings = server.settings();
+        settings.keyboard_mode = tele_dock_core::settings::KeyboardMode::Compose;
+        push_settings(&writers, &settings);
+        let env = client.recv().unwrap();
+        assert_eq!(env.msg_type, MessageType::SettingsSync);
+        let received: Settings = env.payload_as().unwrap();
+        assert_eq!(
+            received.keyboard_mode,
+            tele_dock_core::settings::KeyboardMode::Compose
+        );
+    }
+}
