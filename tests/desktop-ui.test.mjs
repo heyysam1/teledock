@@ -12,7 +12,7 @@ const strings = {
   bn: JSON.parse(readFileSync(new URL("../desktop/src/i18n/bn.json", import.meta.url), "utf8")),
 };
 
-async function loadApp({ search = "", storedSettings = null, tauri = null } = {}) {
+async function loadApp({ search = "", storedSettings = null, tauri = null, fetchFails = false } = {}) {
   const handlers = {};
   const appEl = {
     addEventListener(type, fn) { handlers[type] = fn; },
@@ -38,15 +38,21 @@ async function loadApp({ search = "", storedSettings = null, tauri = null } = {}
     setInterval: () => 0,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: () => {},
-    window: tauri ? { __TAURI__: tauri.bridge } : {},
+    window: {
+      TELE_DOCK_STRINGS_EN: strings.en,
+      ...(tauri ? { __TAURI__: tauri.bridge } : {}),
+    },
     location: { search },
     localStorage: {
       getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => storage.set(k, v),
     },
-    fetch: async (url) => ({
-      json: async () => (url.includes("bn.json") ? strings.bn : strings.en),
-    }),
+    fetch: async (url) => {
+      if (fetchFails) throw new Error("fetch failed");
+      return {
+        json: async () => (url.includes("bn.json") ? strings.bn : strings.en),
+      };
+    },
     document: {
       documentElement: { dataset: {} },
       getElementById: (id) => (id === "app" ? appEl : null),
@@ -286,4 +292,24 @@ test("transport-changed event refreshes bluetooth availability in place", async 
   bluetoothAvailable = false;
   await emitTauri("transport-changed", false);
   assert.match(html(), /Bluetooth is not available on this PC/);
+});
+
+test("bundled English strings match i18n/en.json", () => {
+  const src = readFileSync(
+    new URL("../desktop/src/i18n-en.js", import.meta.url), "utf8");
+  const bundled = JSON.parse(src.slice(src.indexOf("{"), src.lastIndexOf("}") + 1));
+  assert.deepEqual(bundled, strings.en);
+});
+
+test("renders even when fetch and backend settings both fail", async () => {
+  const tauri = {
+    listeners: {},
+    bridge: {
+      core: { invoke: async () => { throw new Error("ipc down"); } },
+      event: { listen: () => {} },
+    },
+  };
+  const { html } = await loadApp({ tauri, fetchFails: true });
+  assert.match(html(), /Tele/);
+  assert.match(html(), /Keyboard/);
 });
