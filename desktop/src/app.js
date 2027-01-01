@@ -88,7 +88,11 @@ const isTauri = typeof invoke === "function";
 
 /* I18n */
 async function loadStrings(lang) {
-  const en = await (await fetch("i18n/en.json")).json();
+  /* Bundled English is the floor: a failed fetch must never blank the UI. */
+  let en = window.TELE_DOCK_STRINGS_EN || {};
+  try {
+    en = await (await fetch("i18n/en.json")).json();
+  } catch { /* keep bundled strings */ }
   if (lang === "en") return en;
   try {
     const local = await (await fetch(`i18n/${lang}.json`)).json();
@@ -170,8 +174,14 @@ function escapeHtml(s) {
  */
 async function backendLoadSettings() {
   if (isTauri) {
-    const s = await invoke("get_settings");
-    return { ...structuredClone(DEFAULT_SETTINGS), ...s };
+    try {
+      const s = await Promise.race([
+        invoke("get_settings"),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("settings timeout")), 3000)),
+      ]);
+      return { ...structuredClone(DEFAULT_SETTINGS), ...s };
+    } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   try {
     const raw = localStorage.getItem("tele-dock-settings");
@@ -808,6 +818,11 @@ function bindPriorityDrag() {
 
 /* Init */
 (async function init() {
+  /* First paint from bundled strings and defaults; backend state replaces
+     it below. Nothing the backend does can leave a black window. */
+  state.strings = window.TELE_DOCK_STRINGS_EN || {};
+  applyLocale();
+  render();
   state.settings = await backendLoadSettings();
   state.lastSavedSettings = structuredClone(state.settings);
   /* Preview-only overrides for screenshots; never persisted. */
