@@ -147,6 +147,10 @@ data class Settings(
     @SerialName("keyboard_per_app_enabled") val keyboardPerAppEnabled: Boolean = false,
     @SerialName("active_mic_preset_id") val activeMicPresetId: String = "flat",
     @SerialName("active_speaker_preset_id") val activeSpeakerPresetId: String = "flat",
+    /** Advanced desktop-only: connection diagnostics on the PC. */
+    @SerialName("debug_mode") val debugMode: Boolean = false,
+    /** Advanced desktop-only: explicit adb path on the PC. */
+    @SerialName("adb_path") val adbPath: String = "",
     /** Epoch milliseconds of the last change of any kind. */
     @SerialName("updated_at") val updatedAt: Long = 0L,
     /**
@@ -209,6 +213,8 @@ data class Settings(
             keyboardPerAppEnabled = keyboardPerAppEnabled,
             activeMicPresetId = activeMicPresetId,
             activeSpeakerPresetId = activeSpeakerPresetId,
+            debugMode = debugMode,
+            adbPath = adbPath,
             updatedAt = maxOf(updatedAt, minOf(remote.updatedAt, nowMs)),
             sharedUpdatedAt = remoteShared,
             extra = extra + remote.extra
@@ -280,6 +286,8 @@ private data class SettingsSurrogate(
     @SerialName("keyboard_per_app_enabled") val keyboardPerAppEnabled: Boolean = false,
     @SerialName("active_mic_preset_id") val activeMicPresetId: String = "flat",
     @SerialName("active_speaker_preset_id") val activeSpeakerPresetId: String = "flat",
+    @SerialName("debug_mode") val debugMode: Boolean = false,
+    @SerialName("adb_path") val adbPath: String = "",
     @SerialName("updated_at") val updatedAt: Long = 0L,
     @SerialName("shared_updated_at") val sharedUpdatedAt: Long? = null,
     @SerialName("updated_by") val updatedBy: UpdatedBy = UpdatedBy.ANDROID
@@ -319,6 +327,8 @@ object SettingsSerializer : KSerializer<Settings> {
                 keyboardPerAppEnabled = value.keyboardPerAppEnabled,
                 activeMicPresetId = value.activeMicPresetId,
                 activeSpeakerPresetId = value.activeSpeakerPresetId,
+                debugMode = value.debugMode,
+                adbPath = value.adbPath,
                 updatedAt = value.updatedAt,
                 sharedUpdatedAt = value.sharedUpdatedAt,
                 updatedBy = value.updatedBy
@@ -358,6 +368,8 @@ object SettingsSerializer : KSerializer<Settings> {
             keyboardPerAppEnabled = s.keyboardPerAppEnabled,
             activeMicPresetId = s.activeMicPresetId,
             activeSpeakerPresetId = s.activeSpeakerPresetId,
+            debugMode = s.debugMode,
+            adbPath = s.adbPath,
             updatedAt = s.updatedAt,
             sharedUpdatedAt = s.sharedUpdatedAt,
             updatedBy = s.updatedBy,

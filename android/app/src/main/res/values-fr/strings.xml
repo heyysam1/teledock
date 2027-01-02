@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Accueil</string>
+    <string name="nav_pair">Associer</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="action_back">Retour</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">Non connecté</string>
+    <string name="home_connected_to">Connecté à %1$s</string>
+    <string name="home_connecting">Connexion…</string>
+    <string name="home_pair_hint">Associez-vous à votre PC pour commencer</string>
+    <string name="home_pair_button">Associer au PC</string>
+    <string name="feature_keyboard">Clavier</string>
+    <string name="feature_microphone">Microphone</string>
+    <string name="feature_webcam">Webcam</string>
+    <string name="feature_off">Désactivé</string>
+    <string name="feature_on">Activé</string>
+    <string name="feature_unavailable">Non connecté</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Associez-vous à votre PC</string>
+    <string name="pair_scan_title">Scannez le code sur votre PC</string>
+    <string name="pair_scan_button">Scanner le code QR</string>
+    <string name="pair_camera_needed">L\'accès à la caméra est requis pour scanner le code</string>
+    <string name="pair_camera_allow">Autoriser la caméra</string>
+    <string name="pair_or_code">Ou saisissez le code à 6 chiffres</string>
+    <string name="pair_code_hint">Code à 6 chiffres</string>
+    <string name="pair_connect">Se connecter</string>
+    <string name="pair_connecting">Connexion…</string>
+    <string name="pair_found_pc">%1$s trouvé</string>
+    <string name="pair_confirm_fingerprint">Vérifiez que ce code correspond à votre PC : %1$s</string>
+    <string name="pair_failed">Impossible de se connecter. Vérifiez le code et réessayez.</string>
+    <string name="pair_code_incomplete">Saisissez le code complet à 6 chiffres</string>
+    <string name="pair_qr_invalid">Ce code n\'est pas un code d\'association Tele Dock</string>
+    <string name="pair_usb_title">Se connecter par câble USB</string>
+    <string name="pair_usb_hint">Branchez le téléphone à votre PC, puis connectez-vous</string>
+    <string name="pair_usb_button">Se connecter en USB</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_my_pc">Mon PC</string>
+    <string name="settings_no_pc">Aucun PC associé pour l\'instant</string>
+    <string name="settings_last_connected">Dernière connexion %1$s</string>
+    <string name="settings_permissions">Autorisations</string>
+    <string name="permission_camera">Caméra</string>
+    <string name="permission_notifications">Notifications</string>
+    <string name="permission_granted">Autorisé</string>
+    <string name="permission_not_granted">Non autorisé</string>
+    <string name="settings_connection_priority">Priorité de connexion</string>
+    <string name="settings_move_up">Monter</string>
+    <string name="settings_move_down">Descendre</string>
+    <string name="settings_theme">Thème</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_light">Clair</string>
+    <string name="settings_language">Langue</string>
+    <string name="settings_auto_reconnect">Reconnexion automatique</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_haptic">Retour haptique</string>
+    <string name="settings_about">À propos</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_check_updates">Rechercher des mises à jour</string>
+    <string name="settings_checking_updates">Recherche…</string>
+    <string name="settings_up_to_date">Vous êtes à jour</string>
+    <string name="settings_update_failed">Impossible de vérifier. Réessayez plus tard.</string>
+    <string name="update_available">Tele Dock %1$s est disponible</string>
+    <string name="update_download">Télécharger</string>
+    <string name="update_dismiss">Ignorer</string>
+    <string name="update_downloading">Téléchargement de la mise à jour… %1$d%%</string>
+    <string name="update_downloading_indeterminate">Téléchargement de la mise à jour…</string>
+    <string name="update_retry">Réessayer le téléchargement</string>
+    <string name="update_install_failed">Impossible de télécharger la mise à jour. Touchez Télécharger pour réessayer.</string>
+    <string name="update_allow_install">Autorisez Tele Dock à installer les mises à jour, puis touchez à nouveau Télécharger.</string>
+    <string name="settings_reset">Réinitialiser les paramètres</string>
+    <string name="settings_reset_confirm_title">Réinitialiser les paramètres ?</string>
+    <string name="settings_reset_confirm_body">Les paramètres reviennent à leurs valeurs par défaut. Votre PC associé reste associé.</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_reset">Réinitialiser</string>
+    <string name="pair_pc_ip">Adresse IP du PC</string>
+    <string name="pair_pc_ip_hint">Affichée sur votre PC sous le code d\'association</string>
+    <string name="pair_port">Port</string>
+    <string name="pair_usb_steps">1. Connectez le téléphone à votre PC avec un câble USB\n2. Activez le débogage USB dans les paramètres du téléphone\n3. Sur votre PC, ouvrez l\'onglet USB et appuyez sur Démarrer\n4. Touchez Se connecter en USB ci-dessous. Aucune adresse IP n\'est nécessaire ; le code ci-dessus ne sert qu\'à la première association</string>
+    <string name="pair_confirm_title">Vérifiez les deux écrans</string>
+    <string name="pair_confirm_body">Code du PC : %1$s\nCe téléphone : %2$s\nContinuez uniquement si votre PC affiche les mêmes codes.</string>
+    <string name="pair_confirm_yes">Identique, se connecter</string>
+    <string name="pair_confirm_expires">Cette demande expire dans %1$d secondes.</string>
+    <string name="home_reconnect">Reconnecter</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">En direct</string>
+    <string name="keyboard_mode_compose">Rédiger</string>
+    <string name="keyboard_send">Envoyer</string>
+    <string name="keyboard_clear_all">Tout effacer</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">Aperçu</string>
+    <string name="keyboard_close_preview">Fermer l\'aperçu</string>
+    <string name="keyboard_not_connected">Non connecté</string>
+    <string name="keyboard_error_not_claimed">Le clavier n\'est pas encore connecté</string>
+    <string name="keyboard_error_busy">Un autre téléphone utilise le clavier</string>
+    <string name="keyboard_error_off">Le clavier est désactivé sur le PC</string>
+    <string name="keyboard_error_blocked_app">Le clavier n\'est pas autorisé dans cette application</string>
+    <string name="keyboard_error_elevated">La fenêtre active s\'exécute en tant qu\'administrateur</string>
+    <string name="keyboard_error_inject_failed">Impossible de saisir le texte là-bas</string>
+    <string name="settings_keyboard">Clavier</string>
+    <string name="settings_keyboard_mode">Mode</string>
+    <string name="settings_newline">Nouvelle ligne</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">Coller un texte long</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Se connecter en Bluetooth</string>
+    <string name="pair_bluetooth_hint">Choisissez votre PC, puis connectez-vous</string>
+    <string name="pair_bluetooth_steps">1. Activez Bluetooth sur votre PC et votre téléphone\n2. Choisissez votre PC ci-dessous, ou touchez Rechercher pour le trouver\n3. Saisissez le code affiché sur votre PC, puis connectez-vous</string>
+    <string name="pair_bluetooth_off">Bluetooth est désactivé</string>
+    <string name="pair_bluetooth_none">Aucun appareil Bluetooth pour l\'instant. Touchez Rechercher et vérifiez que Bluetooth est activé sur votre PC.</string>
+    <string name="pair_bluetooth_permission">L\'accès Bluetooth est requis</string>
+    <string name="pair_usb_connect">Se connecter en USB</string>
+    <string name="pair_bluetooth_search">Rechercher</string>
+    <string name="pair_bluetooth_searching">Recherche…</string>
+    <string name="pair_bluetooth_paired">Associé</string>
+    <string name="pair_bluetooth_nearby">À proximité</string>
+    <string name="keyboard_service_channel">Session de clavier</string>
+    <string name="keyboard_service_title">Clavier connecté</string>
+    <string name="keyboard_service_text">Saisie vers %1$s</string>
+    <string name="keyboard_resync">Renvoyer</string>
+    <string name="keyboard_error_partial">Une partie du texte a été saisie. Vérifiez le PC, puis renvoyez.</string>
+    <string name="keyboard_error_not_sent">Une partie du texte n\'a pas été envoyée</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">Rien ici pour l\'instant</string>
+    <string name="drop_empty_hint">Envoyez un message, une photo ou un fichier à votre PC et il apparaîtra ici.</string>
+    <string name="drop_message_hint">Message</string>
+    <string name="drop_attach">Joindre</string>
+    <string name="drop_voice">Voix</string>
+    <string name="drop_send">Envoyer</string>
+    <string name="drop_dictate">Dicter</string>
+    <string name="drop_voice_note">Note vocale</string>
+    <string name="drop_share">Partager</string>
+    <string name="drop_save">Enregistrer</string>
+    <string name="drop_copy">Copier</string>
+    <string name="drop_download">Télécharger</string>
+    <string name="drop_delete">Supprimer</string>
+    <string name="drop_delete_title">Supprimer cet élément ?</string>
+    <string name="drop_delete_for_me">Supprimer pour moi</string>
+    <string name="drop_delete_for_everyone">Supprimer pour tout le monde</string>
+    <string name="drop_more">Plus d\'options</string>
+    <string name="drop_close">Fermer</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">Dicter</string>
+    <string name="voice_stop">Arrêter</string>
+    <string name="voice_auto">Automatique</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">Écoute… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">Transcription…</string>
+    <string name="voice_download">Télécharger les packs vocaux (environ 75 Mo, une fois)</string>
+    <string name="voice_downloading">Téléchargement de %1$s… %2$d%%</string>
+    <string name="voice_download_failed">Échec du téléchargement. Vérifiez la connexion et réessayez.</string>
+    <string name="voice_native_missing">La dictée vocale n\'est pas encore dans cette version</string>
+    <string name="voice_mic_needed">L\'accès au microphone est requis pour dicter</string>
+    <string name="voice_failed">La dictée s\'est arrêtée. Réessayez.</string>
+    <string name="voice_hint">Parlez, et le texte ira dans le champ et sur votre PC. Fonctionne hors ligne.</string>
+</resources>

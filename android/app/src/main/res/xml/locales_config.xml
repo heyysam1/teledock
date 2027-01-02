@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 15 UI languages. en + bn translated; the rest fall back to English
-     resources. ar + ur are RTL. -->
+<!-- 15 UI languages, all fully translated (values-<code>/strings.xml;
+     Indonesian also ships as values-in for older Android). ar + ur are RTL. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="bn" />

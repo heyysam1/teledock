@@ -1,6 +1,12 @@
 package com.teledock.app.ui
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +63,9 @@ import com.teledock.app.ui.theme.TdColors
 import com.teledock.app.ui.theme.TdShape
 
 /**
- * Android Pairing: QR scan and 6-digit code are two clear options, USB sits
- * quietly at the bottom.
+ * Android Pairing: QR scan and 6-digit code are two clear options, USB and
+ * Bluetooth sit below. USB needs no IP address (adb reverse loopback);
+ * Bluetooth lists bonded and nearby discoverable devices.
  */
 @Composable
 fun PairScreen(
@@ -67,6 +75,7 @@ fun PairScreen(
     onConnectQr: (PairingPayload, com.teledock.app.data.Transport?) -> Unit,
     onConnectCode: (code: String, host: String, port: Int, com.teledock.app.data.Transport?) -> Unit,
     onConnectBluetooth: (android.bluetooth.BluetoothDevice, String?) -> Unit = { _, _ -> },
+    onConnectUsb: (PairingPayload?, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -80,6 +89,13 @@ fun PairScreen(
     var usbOpen by remember { mutableStateOf(false) }
     var bluetoothOpen by remember { mutableStateOf(false) }
     var bluetoothTick by remember { mutableStateOf(0) }
+    // Held as explicit state so the broadcast receiver below always
+    // appends to the current list, not a stale composition snapshot.
+    val discoveredState = remember {
+        mutableStateOf<List<BluetoothDevice>>(emptyList())
+    }
+    var discovered by discoveredState
+    var btSearching by remember { mutableStateOf(false) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -88,10 +104,76 @@ fun PairScreen(
         scanning = granted
     }
     // Bluetooth permission is asked only when the user opens the Bluetooth
-    // section, never at launch.
+    // section, never at launch. CONNECT reads/connects bonded devices,
+    // SCAN finds nearby ones; before Android 12 discovery needs location.
     val bluetoothLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestMultiplePermissions()
     ) { bluetoothTick++ }
+
+    fun bluetoothPermissions(): Array<String> =
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_SCAN
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+
+    fun hasBluetoothPermission(): Boolean = bluetoothPermissions().all {
+        ContextCompat.checkSelfPermission(context, it) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    // Discovery results and bond/state changes while the section is open,
+    // so the list is live instead of a one-time bonded snapshot.
+    DisposableEffect(bluetoothOpen) {
+        if (!bluetoothOpen) return@DisposableEffect onDispose { }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                when (intent.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        @Suppress("DEPRECATION")
+                        val device = intent.getParcelableExtra(
+                            BluetoothDevice.EXTRA_DEVICE
+                        ) as? BluetoothDevice
+                        if (device != null &&
+                            discoveredState.value.none {
+                                it.address == device.address
+                            }
+                        ) {
+                            discoveredState.value =
+                                discoveredState.value + device
+                        }
+                    }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED ->
+                        btSearching = false
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED,
+                    BluetoothAdapter.ACTION_STATE_CHANGED -> bluetoothTick++
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(
+                receiver, filter, Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        btSearching = com.teledock.app.transport.BluetoothTransport
+            .isDiscovering(context)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+            com.teledock.app.transport.BluetoothTransport
+                .cancelDiscovery(context)
+        }
+    }
 
     fun startScan() {
         val granted = ContextCompat.checkSelfPermission(
@@ -255,9 +337,8 @@ fun PairScreen(
                 .height(52.dp)
         )
 
-        // USB: quiet, low priority, at the bottom. Tapping shows the
-        // tethering steps; the code + address above then connect over the
-        // cable exactly like Wi-Fi.
+        // USB: cable + USB debugging + Start on the PC, then connect
+        // here. No IP address and no tethering.
         TdCard {
             Column {
             Row(
@@ -292,19 +373,22 @@ fun PairScreen(
                 TdPrimaryButton(
                     text = stringResource(R.string.pair_usb_connect),
                     onClick = {
+                        // No IP address: the desktop's adb reverse makes
+                        // this phone's loopback reach the PC. The QR/code
+                        // above is only the first pairing; a paired PC
+                        // reconnects with no code at all.
                         val payload = scanned
                         if (payload != null && code == payload.code) {
-                            onConnectQr(payload, com.teledock.app.data.Transport.USB)
+                            onConnectUsb(payload, null)
                         } else {
-                            onConnectCode(
-                                code, host, port.toIntOrNull() ?: 0,
-                                com.teledock.app.data.Transport.USB
+                            onConnectUsb(
+                                null,
+                                code.takeIf { it.length == 6 }
                             )
                         }
                     },
-                    enabled = !connecting && code.length == 6 &&
-                        (scanned != null ||
-                            (host.isNotEmpty() && (port.toIntOrNull() ?: 0) in 1..65535)),
+                    enabled = !connecting &&
+                        (pairedPc != null || code.length == 6),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -315,8 +399,9 @@ fun PairScreen(
             }
         }
 
-        // Bluetooth: bonded PCs, system pairing stays in Android Settings;
-        // Tele Dock verifies its own code over RFCOMM.
+        // Bluetooth: bonded and nearby discoverable devices in one list.
+        // Connecting to a new PC runs Android's system pairing first;
+        // Tele Dock then verifies its own code over RFCOMM.
         TdCard {
             Column {
                 Row(
@@ -324,15 +409,8 @@ fun PairScreen(
                         .fillMaxWidth()
                         .clickable {
                             bluetoothOpen = !bluetoothOpen
-                            if (bluetoothOpen &&
-                                android.os.Build.VERSION.SDK_INT >= 31 &&
-                                ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.BLUETOOTH_CONNECT
-                                ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                bluetoothLauncher.launch(
-                                    Manifest.permission.BLUETOOTH_CONNECT
-                                )
+                            if (bluetoothOpen && !hasBluetoothPermission()) {
+                                bluetoothLauncher.launch(bluetoothPermissions())
                             }
                         }
                         .padding(16.dp),
@@ -359,10 +437,12 @@ fun PairScreen(
                 if (bluetoothOpen) {
                     @Suppress("UNUSED_EXPRESSION")
                     bluetoothTick // re-read permission/devices after a grant
-                    val btGranted = android.os.Build.VERSION.SDK_INT < 31 ||
-                        ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.BLUETOOTH_CONNECT
-                        ) == PackageManager.PERMISSION_GRANTED
+                    // Before Android 12 the bonded list needs no runtime
+                    // permission; only discovery needs location, which
+                    // the Search button asks for separately.
+                    val btGranted =
+                        android.os.Build.VERSION.SDK_INT < 31 ||
+                            hasBluetoothPermission()
                     Column(
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -385,9 +465,33 @@ fun PairScreen(
                                 color = TdColors.Accent
                             )
                             else -> {
-                                val devices = com.teledock.app.transport
-                                    .BluetoothTransport.bondedDevices(context)
-                                if (devices.isEmpty()) {
+                                val transport = com.teledock.app.transport
+                                    .BluetoothTransport
+                                val bonded = transport.bondedDevices(context)
+                                val byAddress = (bonded + discovered)
+                                    .associateBy { it.address.uppercase() }
+                                fun entry(
+                                    device: BluetoothDevice,
+                                    isBonded: Boolean,
+                                    isDiscovered: Boolean
+                                ) = com.teledock.app.protocol.BtDeviceEntry(
+                                    address = device.address,
+                                    name = transport.deviceName(device),
+                                    bonded = isBonded,
+                                    discovered = isDiscovered
+                                )
+                                val entries = com.teledock.app.protocol
+                                    .BluetoothDevices.merge(
+                                        bonded.map { entry(it, true, false) },
+                                        discovered.map {
+                                            entry(
+                                                it,
+                                                transport.isBonded(it),
+                                                true
+                                            )
+                                        }
+                                    )
+                                if (entries.isEmpty()) {
                                     Text(
                                         text = stringResource(
                                             R.string.pair_bluetooth_none
@@ -397,21 +501,38 @@ fun PairScreen(
                                             .onSurfaceVariant
                                     )
                                 }
-                                devices.forEach { device ->
+                                entries.forEach { item ->
+                                    val device = byAddress[
+                                        item.address.uppercase()
+                                    ] ?: return@forEach
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = com.teledock.app.transport
-                                                .BluetoothTransport.deviceName(device),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.displayName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    if (item.bonded) {
+                                                        R.string.pair_bluetooth_paired
+                                                    } else {
+                                                        R.string.pair_bluetooth_nearby
+                                                    }
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                        }
                                         TdPrimaryButton(
                                             text = stringResource(R.string.pair_connect),
                                             onClick = {
+                                                transport.cancelDiscovery(context)
+                                                btSearching = false
                                                 onConnectBluetooth(
                                                     device,
                                                     code.ifEmpty { null }
@@ -424,6 +545,29 @@ fun PairScreen(
                                         )
                                     }
                                 }
+                                TdPrimaryButton(
+                                    text = stringResource(
+                                        if (btSearching) {
+                                            R.string.pair_bluetooth_searching
+                                        } else {
+                                            R.string.pair_bluetooth_search
+                                        }
+                                    ),
+                                    onClick = {
+                                        if (!hasBluetoothPermission()) {
+                                            bluetoothLauncher.launch(
+                                                bluetoothPermissions()
+                                            )
+                                        } else {
+                                            btSearching = transport
+                                                .startDiscovery(context)
+                                        }
+                                    },
+                                    enabled = !connecting && !btSearching,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                )
                             }
                         }
                     }

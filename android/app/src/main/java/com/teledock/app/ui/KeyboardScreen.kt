@@ -454,7 +454,11 @@ private fun KeyboardPreviewPage(
     }
 }
 
-/** Start offset of the grapheme cluster ending at or before [offset]. */
+/**
+ * Start offset of the grapheme cluster ending at or before [offset].
+ * The phone box's Backspace button deletes the visible cluster; the
+ * Live diff translates that into edit-unit backspaces for the PC.
+ */
 private fun graphemeStartBefore(text: String, offset: Int): Int {
     var pos = 0
     for (cluster in KeyboardDiff.graphemes(text)) {

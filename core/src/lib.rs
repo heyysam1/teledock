@@ -1,6 +1,7 @@
 //! Tele Dock core: wire protocol, pairing, Noise sessions, settings,
 //! storage, keyboard receiver, and transport.
 
+pub mod adb;
 pub mod client;
 pub mod error;
 pub mod grapheme;
@@ -33,4 +34,4 @@ pub use server::{
 pub use session::{Session, SessionReader, SessionWriter};
 pub use settings::Settings;
 pub use storage::{Identity, PairedDevice, Store};
-pub use transport::{BluetoothAvailability, StreamKind, TransportStream};
+pub use transport::{BluetoothAvailability, BluetoothDeviceInfo, StreamKind, TransportStream};

@@ -25,8 +25,19 @@
          BLUETOOTH_CONNECT / CHANGE_NETWORK_STATE /... must be held when
          startForeground runs. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <!-- Bluetooth only when the user picks the Bluetooth path. -->
+    <!-- Bluetooth only when the user picks the Bluetooth path.
+         CONNECT reads/connects bonded devices; SCAN finds nearby
+         discoverable devices (the PC before it is ever paired in system
+         settings). Scan results are never used for location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="31" />
+    <!-- Classic discovery on Android 11 and below needs location. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />

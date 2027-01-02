@@ -64,3 +64,17 @@ test("voice dictation declares mic permission and optional feature", () => {
     /android\.hardware\.microphone"[^>]*android:required="false"/
   );
 });
+
+test("bluetooth discovery permissions are declared for every API level", () => {
+  // Android 12+: SCAN finds nearby devices, CONNECT reads/connects
+  // bonded ones. Without SCAN the device list only ever showed bonded
+  // devices, so a new PC never appeared.
+  assert.match(manifest, /android\.permission\.BLUETOOTH_CONNECT/);
+  assert.match(manifest, /android\.permission\.BLUETOOTH_SCAN/);
+  assert.match(manifest, /neverForLocation/);
+  // Android 11 and below: classic discovery needs location.
+  assert.match(
+    manifest,
+    /ACCESS_FINE_LOCATION"[^>]*android:maxSdkVersion="30"/
+  );
+});

@@ -298,12 +298,78 @@ test("bluetooth pairing tab shows unavailable state honestly", async () => {
   assert.doesNotMatch(html(), /Turn on Bluetooth on your phone/);
 });
 
-test("bluetooth pairing tab shows steps when available", async () => {
+test("bluetooth pairing tab shows device list when available", async () => {
+  const devices = encodeURIComponent(JSON.stringify([
+    { name: "My Phone", address: "AA:BB:CC:DD:EE:01", connected: true,
+      authenticated: true, remembered: true },
+    { name: "Headphones", address: "AA:BB:CC:DD:EE:02", connected: false,
+      authenticated: true, remembered: true },
+  ]));
   const { html } = await loadApp({
-    search: "?screen=pairing&tab=bluetooth&kb_connected=1&bt_available=1",
+    search: "?screen=pairing&tab=bluetooth&bt_available=1&bt_devices=" + devices,
   });
-  assert.match(html(), /Turn on Bluetooth on your phone/);
+  assert.match(html(), /Bluetooth devices/);
+  assert.match(html(), /My Phone/);
+  assert.match(html(), /Connected/);
+  assert.match(html(), /Headphones/);
+  assert.match(html(), /Paired/);
+  assert.match(html(), /choose this PC/);
   assert.doesNotMatch(html(), /not available/);
+});
+
+test("bluetooth tab distinguishes no radio from listener failure", async () => {
+  const noRadio = await loadApp({
+    search: "?screen=pairing&tab=bluetooth&bt_radio=0&bt_devices=%5B%5D",
+  });
+  assert.match(noRadio.html(), /No Bluetooth radio was found/);
+  const failed = await loadApp({
+    search: "?screen=pairing&tab=bluetooth&bt_devices=%5B%5D" +
+      "&bt_error=" + encodeURIComponent("bluetooth SDP register failed (WSA error 10022)") +
+      "&debug=1",
+  });
+  assert.match(failed.html(), /could not start listening/);
+  // The raw reason only shows in debug mode.
+  assert.match(failed.html(), /WSA error 10022/);
+});
+
+test("usb pairing tab lists adb devices with one-click Start", async () => {
+  const devices = encodeURIComponent(JSON.stringify([
+    { serial: "ABC123", state: "device", label: "Pixel 7", ready: true,
+      reverse_active: false },
+    { serial: "XYZ789", state: "unauthorized", label: "XYZ789", ready: false,
+      reverse_active: false },
+  ]));
+  const { html } = await loadApp({
+    search: "?screen=pairing&tab=usb&usb_devices=" + devices,
+  });
+  assert.match(html(), /USB devices/);
+  assert.match(html(), /Pixel 7/);
+  assert.match(html(), /data-action="usb-start"\s+data-id="ABC123"/);
+  assert.match(html(), /Allow USB debugging on your phone/);
+  assert.match(html(), /USB debugging/);
+  assert.doesNotMatch(html(), /tethering/i);
+});
+
+test("usb tab says when adb is missing and when no phone is found", async () => {
+  const noAdb = await loadApp({
+    search: "?screen=pairing&tab=usb&adb_found=0&usb_devices=%5B%5D",
+  });
+  assert.match(noAdb.html(), /needs adb/);
+  const none = await loadApp({
+    search: "?screen=pairing&tab=usb&usb_devices=%5B%5D",
+  });
+  assert.match(none.html(), /No phone found/);
+});
+
+test("advanced settings show debug mode, adb path and diagnostics", async () => {
+  const { html } = await loadApp({
+    search: "?screen=settings&debug=1&diagnostics=" +
+      encodeURIComponent("bluetooth listener: true\nadb: C:\\adb\\adb.exe"),
+  });
+  assert.match(html(), /Advanced/);
+  assert.match(html(), /Debug mode/);
+  assert.match(html(), /adb path/);
+  assert.match(html(), /bluetooth listener: true/);
 });
 
 test("keyboard screen keeps the bottom nav (design 06)", async () => {
@@ -544,6 +610,15 @@ test("transport-changed event refreshes bluetooth availability in place", async 
           };
           if (cmd === "get_transport_info") return {
             usb_host: null, bluetooth_available: bluetoothAvailable,
+            bluetooth_error: null,
+          };
+          if (cmd === "get_bluetooth_info") return {
+            available: bluetoothAvailable, radio_present: true,
+            radio_name: "PC", error: null,
+            devices: bluetoothAvailable ? [{
+              name: "My Phone", address: "AA:BB:CC:DD:EE:01",
+              connected: false, authenticated: true, remembered: true,
+            }] : [],
           };
           if (cmd === "list_devices") return [];
           if (cmd === "get_connection_state") return { connected_device_ids: [] };
@@ -560,12 +635,12 @@ test("transport-changed event refreshes bluetooth availability in place", async 
   assert.match(html(), /Bluetooth is not available on this PC/);
   bluetoothAvailable = true;
   await emitTauri("transport-changed", true);
-  assert.match(html(), /Turn on Bluetooth on your phone/);
+  assert.match(html(), /My Phone/);
   assert.doesNotMatch(html(), /not available/);
   // Accept loop death flips it back just as honestly.
   bluetoothAvailable = false;
   await emitTauri("transport-changed", false);
-  assert.match(html(), /Bluetooth is not available on this PC/);
+  assert.match(html(), /could not start listening/);
 });
 
 test("bundled English strings match i18n/en.json", () => {

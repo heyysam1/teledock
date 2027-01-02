@@ -334,8 +334,8 @@ pub struct MockInjector {
     pub fail_next: Option<InjectError>,
     /// Fail the Nth next injection call (1-based), for partial tests.
     pub fail_on_call: Option<(usize, InjectError)>,
-    /// Apply only the first N graphemes / keys of the next call, then fail
-    /// with Partial (mid-injection failure tests).
+    /// Apply only the first N edit units / keys of the next call, then
+    /// fail with Partial (mid-injection failure tests).
     pub partial_next: Option<usize>,
     pub foreground: Option<String>,
     /// Simulated clipboard for the paste path.
@@ -380,7 +380,7 @@ impl TextInjector for MockInjector {
     ) -> std::result::Result<(), InjectError> {
         self.check_fail()?;
         if let Some(n) = self.partial_next.take() {
-            let applied: String = crate::grapheme::graphemes(text)
+            let applied: String = crate::grapheme::edit_units(text)
                 .into_iter()
                 .take(n)
                 .collect();
@@ -434,9 +434,9 @@ impl TextInjector for MockInjector {
         self.check_fail()?;
         if let Some(n) = self.partial_next.take() {
             // partial_next counts units in landing order: backspaces
-            // first, then text graphemes.
+            // first, then text edit units.
             let applied_backspaces = (n as u32).min(backspaces);
-            let applied_text: String = crate::grapheme::graphemes(text)
+            let applied_text: String = crate::grapheme::edit_units(text)
                 .into_iter()
                 .take(n.saturating_sub(applied_backspaces as usize))
                 .collect();
@@ -1286,7 +1286,10 @@ fn payload_is_malformed(env: &Envelope) -> bool {
 /// inserted text, and only the remainder deletes before it. Intermediate
 /// states between the two never reach the receiving app.
 fn compose_edits(first: (u32, &str), next: (u32, &str)) -> (u32, String) {
-    let first_clusters = crate::grapheme::graphemes(first.1);
+    // Backspaces delete edit units, so they eat that many units of the
+    // first edit's inserted text (a vowel sign goes alone, not with its
+    // base consonant).
+    let first_clusters = crate::grapheme::edit_units(first.1);
     let eaten = next.0 as usize;
     if eaten <= first_clusters.len() {
         let kept: String = first_clusters[..first_clusters.len() - eaten].concat();
@@ -1638,11 +1641,12 @@ mod tests {
             &ctx,
         );
         assert_eq!(out, KeyboardOutcome::Applied { seq: 1 });
+        // আমি -> আমরা: two backspaces (ি, then ম), then মরা.
         let out = rx.handle(
             &env(
                 2,
                 MessageType::Edit,
-                serde_json::json!({"backspaces": 1, "text": "মরা"}),
+                serde_json::json!({"backspaces": 2, "text": "মরা"}),
             ),
             &ctx,
         );
@@ -2013,9 +2017,9 @@ mod tests {
             }
             other => panic!("expected partial rejection, got {other:?}"),
         }
-        // ভালো = ভা + লো; one backspace removes লো only.
-        assert_eq!(rx.hub().mirror(), "আমি ভা");
-        assert_eq!(rx.injector().field, "আমি ভা");
+        // One backspace removes the ো code point only, leaving ভাল.
+        assert_eq!(rx.hub().mirror(), "আমি ভাল");
+        assert_eq!(rx.injector().field, "আমি ভাল");
     }
 
     #[test]
@@ -2309,12 +2313,13 @@ mod tests {
         ) {
             KeyboardOutcome::Rejected { code, applied, .. } => {
                 assert_eq!(code, codes::INJECT_FAILED_PARTIAL);
-                assert_eq!(applied.text, "আমি");
+                // Two edit units landed: আ, ম (the ি did not).
+                assert_eq!(applied.text, "আম");
             }
             other => panic!("expected partial, got {other:?}"),
         }
-        assert_eq!(rx.injector().field, "আমি");
-        assert_eq!(rx.hub().mirror(), "আমি");
+        assert_eq!(rx.injector().field, "আম");
+        assert_eq!(rx.hub().mirror(), "আম");
         // Stale diff (computed assuming the whole insert landed).
         match rx.handle(
             &env(
@@ -2330,7 +2335,7 @@ mod tests {
             }
             other => panic!("expected resync rejection, got {other:?}"),
         }
-        assert_eq!(rx.injector().field, "আমি");
+        assert_eq!(rx.injector().field, "আম");
         // Explicit re-claim is the resync point; remainder only.
         rx.hub().claim("phone-a").unwrap();
         assert!(matches!(
@@ -2338,7 +2343,7 @@ mod tests {
                 &env(
                     3,
                     MessageType::TextInsert,
-                    serde_json::json!({"text": " ভালো"})
+                    serde_json::json!({"text": "ি ভালো"})
                 ),
                 &ctx
             ),
@@ -2450,8 +2455,10 @@ mod tests {
         assert_eq!(compose_edits((0, "abc"), (5, "x")), (2, "x".to_string()));
         // Typed and deleted again: a noop.
         assert_eq!(compose_edits((0, "abc"), (3, "")), (0, String::new()));
-        // Bengali clusters count once, not per code point.
-        assert_eq!(compose_edits((0, "ক্ষ"), (1, "ক")), (0, "ক".to_string()));
+        // Bengali backspaces eat one code point each: one press on ক্ষ
+        // removes ষ only (leaving ক্), three remove the whole conjunct.
+        assert_eq!(compose_edits((0, "ক্ষ"), (1, "ক")), (0, "ক্ক".to_string()));
+        assert_eq!(compose_edits((0, "ক্ষ"), (3, "ক")), (0, "ক".to_string()));
     }
 
     #[test]

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,9 +42,11 @@ import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +76,8 @@ import com.teledock.app.data.ThemeMode
 import com.teledock.app.data.Transport
 import com.teledock.app.data.UpdateCheck
 import com.teledock.app.data.UpdateDownloadState
+import com.teledock.app.data.UpdateUiStatus
+import com.teledock.app.data.updateUiStatus
 import com.teledock.app.ui.theme.TdColors
 import java.text.DateFormat
 import java.util.Date
@@ -417,57 +422,132 @@ fun SettingsScreen(
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                // Update: check row, then the status as its own
+                // full-width wrapped line, then a full-width download
+                // button. The status used to sit in the row's trailing
+                // slot, where its long failed / permission text
+                // squeezed the label into a narrow column and broke
+                // the card layout.
+                val updateStatus = updateUiStatus(
+                    checking = updateChecking,
+                    result = updateResult,
+                    downloadState = updateDownloadState
+                )
+                val downloading =
+                    updateStatus == UpdateUiStatus.DOWNLOADING
                 TdSettingRow(
                     icon = Icons.Filled.Refresh,
                     label = stringResource(R.string.settings_check_updates),
-                    onClick = if (updateChecking) null else onCheckUpdates
-                ) {
-                    val statusText = when {
-                        updateDownloadState ==
-                            UpdateDownloadState.DOWNLOADING ->
-                            stringResource(
-                                R.string.update_downloading,
-                                updateDownloadProgress ?: 0
-                            )
-                        updateDownloadState ==
-                            UpdateDownloadState.FAILED ->
-                            stringResource(R.string.update_install_failed)
-                        updateDownloadState ==
-                            UpdateDownloadState.NEEDS_PERMISSION ->
-                            stringResource(R.string.update_allow_install)
-                        updateChecking ->
-                            stringResource(R.string.settings_checking_updates)
-                        updateResult?.status ==
-                            UpdateCheck.Status.AVAILABLE ->
-                            stringResource(
-                                R.string.update_available,
-                                updateResult.version.orEmpty()
-                            )
-                        updateResult?.status ==
-                            UpdateCheck.Status.UP_TO_DATE ->
-                            stringResource(R.string.settings_up_to_date)
-                        updateResult?.status ==
-                            UpdateCheck.Status.FAILED ->
-                            stringResource(R.string.settings_update_failed)
-                        else -> null
+                    onClick = if (updateChecking || downloading) {
+                        null
+                    } else {
+                        onCheckUpdates
                     }
-                    if (statusText != null) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    if (updateChecking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
                         )
                     }
                 }
-                if (updateResult?.status == UpdateCheck.Status.AVAILABLE) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline
+                val statusText = when (updateStatus) {
+                    UpdateUiStatus.DOWNLOADING ->
+                        if (updateDownloadProgress != null) {
+                            stringResource(
+                                R.string.update_downloading,
+                                updateDownloadProgress
+                            )
+                        } else {
+                            stringResource(
+                                R.string.update_downloading_indeterminate
+                            )
+                        }
+                    UpdateUiStatus.DOWNLOAD_FAILED ->
+                        stringResource(R.string.update_install_failed)
+                    UpdateUiStatus.NEEDS_PERMISSION ->
+                        stringResource(R.string.update_allow_install)
+                    UpdateUiStatus.CHECKING ->
+                        stringResource(R.string.settings_checking_updates)
+                    UpdateUiStatus.AVAILABLE ->
+                        stringResource(
+                            R.string.update_available,
+                            updateResult?.version.orEmpty()
+                        )
+                    UpdateUiStatus.UP_TO_DATE ->
+                        stringResource(R.string.settings_up_to_date)
+                    UpdateUiStatus.CHECK_FAILED ->
+                        stringResource(R.string.settings_update_failed)
+                    UpdateUiStatus.NONE -> null
+                }
+                if (statusText != null) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = 16.dp, vertical = 4.dp
+                        )
                     )
-                    TdSettingRow(
-                        icon = Icons.Filled.Info,
-                        label = stringResource(R.string.update_download),
-                        onClick = onOpenUpdate
-                    ) { }
+                }
+                if (downloading) {
+                    if (updateDownloadProgress != null) {
+                        LinearProgressIndicator(
+                            progress = {
+                                updateDownloadProgress / 100f
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = 16.dp, vertical = 8.dp
+                                )
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = 16.dp, vertical = 8.dp
+                                )
+                        )
+                    }
+                }
+                if (updateResult?.status ==
+                    UpdateCheck.Status.AVAILABLE
+                ) {
+                    TdPrimaryButton(
+                        text = when {
+                            downloading &&
+                                updateDownloadProgress != null ->
+                                stringResource(
+                                    R.string.update_downloading,
+                                    updateDownloadProgress
+                                )
+                            downloading -> stringResource(
+                                R.string
+                                    .update_downloading_indeterminate
+                            )
+                            updateStatus ==
+                                UpdateUiStatus.DOWNLOAD_FAILED ||
+                                updateStatus ==
+                                UpdateUiStatus.NEEDS_PERMISSION ->
+                                stringResource(R.string.update_retry)
+                            else -> stringResource(
+                                R.string.update_download
+                            )
+                        },
+                        onClick = onOpenUpdate,
+                        // Disabled (visibly) while a download or check
+                        // runs, instead of a tap that silently does
+                        // nothing.
+                        enabled = !downloading && !updateChecking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = 16.dp, vertical = 12.dp
+                            )
+                            .heightIn(min = 48.dp)
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 TdSettingRow(

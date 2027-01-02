@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_pair">پیئر</string>
+    <string name="nav_settings">ترتیبات</string>
+    <string name="action_back">واپس</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">جڑا نہیں ہے</string>
+    <string name="home_connected_to">%1$s سے جڑا ہے</string>
+    <string name="home_connecting">جوڑا جا رہا ہے…</string>
+    <string name="home_pair_hint">شروع کرنے کے لیے اپنے PC سے پیئر کریں</string>
+    <string name="home_pair_button">PC سے پیئر کریں</string>
+    <string name="feature_keyboard">کی بورڈ</string>
+    <string name="feature_microphone">مائیکروفون</string>
+    <string name="feature_webcam">ویب کیم</string>
+    <string name="feature_off">بند</string>
+    <string name="feature_on">چالو</string>
+    <string name="feature_unavailable">جڑا نہیں ہے</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">اپنے PC سے پیئر کریں</string>
+    <string name="pair_scan_title">PC پر کوڈ اسکین کریں</string>
+    <string name="pair_scan_button">QR کوڈ اسکین کریں</string>
+    <string name="pair_camera_needed">کوڈ اسکین کرنے کے لیے کیمرے کی اجازت چاہیے</string>
+    <string name="pair_camera_allow">کیمرے کی اجازت دیں</string>
+    <string name="pair_or_code">یا 6 ہندسوں کا کوڈ درج کریں</string>
+    <string name="pair_code_hint">6 ہندسوں کا کوڈ</string>
+    <string name="pair_connect">جوڑیں</string>
+    <string name="pair_connecting">جوڑا جا رہا ہے…</string>
+    <string name="pair_found_pc">%1$s مل گیا</string>
+    <string name="pair_confirm_fingerprint">دیکھیں کہ یہ کوڈ آپ کے PC سے ملتا ہے: %1$s</string>
+    <string name="pair_failed">جوڑا نہیں جا سکا۔ کوڈ دیکھ کر دوبارہ کوشش کریں۔</string>
+    <string name="pair_code_incomplete">پورا 6 ہندسوں کا کوڈ درج کریں</string>
+    <string name="pair_qr_invalid">یہ کوڈ Tele Dock پیئرنگ کوڈ نہیں ہے</string>
+    <string name="pair_usb_title">USB کیبل سے جوڑیں</string>
+    <string name="pair_usb_hint">فون کو PC سے لگائیں، پھر جوڑیں</string>
+    <string name="pair_usb_button">USB سے جوڑیں</string>
+
+    <!-- Settings -->
+    <string name="settings_title">ترتیبات</string>
+    <string name="settings_my_pc">میرا PC</string>
+    <string name="settings_no_pc">ابھی کوئی PC پیئر نہیں ہے</string>
+    <string name="settings_last_connected">آخری بار جڑا %1$s</string>
+    <string name="settings_permissions">اجازتیں</string>
+    <string name="permission_camera">کیمرا</string>
+    <string name="permission_notifications">اطلاعات</string>
+    <string name="permission_granted">اجازت ہے</string>
+    <string name="permission_not_granted">اجازت نہیں ہے</string>
+    <string name="settings_connection_priority">کنکشن کی ترجیح</string>
+    <string name="settings_move_up">اوپر لے جائیں</string>
+    <string name="settings_move_down">نیچے لے جائیں</string>
+    <string name="settings_theme">تھیم</string>
+    <string name="theme_dark">ڈارک</string>
+    <string name="theme_light">لائٹ</string>
+    <string name="settings_language">زبان</string>
+    <string name="settings_auto_reconnect">خود دوبارہ جوڑیں</string>
+    <string name="settings_notifications">اطلاعات</string>
+    <string name="settings_haptic">ہیپٹک فیڈ بیک</string>
+    <string name="settings_about">بارے میں</string>
+    <string name="settings_version">ورژن %1$s</string>
+    <string name="settings_check_updates">اپ ڈیٹ دیکھیں</string>
+    <string name="settings_checking_updates">دیکھا جا رہا ہے…</string>
+    <string name="settings_up_to_date">آپ کا ورژن تازہ ترین ہے</string>
+    <string name="settings_update_failed">دیکھا نہیں جا سکا۔ بعد میں دوبارہ کوشش کریں۔</string>
+    <string name="update_available">Tele Dock %1$s دستیاب ہے</string>
+    <string name="update_download">ڈاؤن لوڈ کریں</string>
+    <string name="update_dismiss">ہٹائیں</string>
+    <string name="update_downloading">اپ ڈیٹ ڈاؤن لوڈ ہو رہا ہے… %1$d%%</string>
+    <string name="update_downloading_indeterminate">اپ ڈیٹ ڈاؤن لوڈ ہو رہا ہے…</string>
+    <string name="update_retry">ڈاؤن لوڈ دوبارہ آزمائیں</string>
+    <string name="update_install_failed">اپ ڈیٹ ڈاؤن لوڈ نہیں ہو سکا۔ دوبارہ کوشش کے لیے ڈاؤن لوڈ دبائیں۔</string>
+    <string name="update_allow_install">Tele Dock کو اپ ڈیٹ انسٹال کرنے کی اجازت دیں، پھر ڈاؤن لوڈ دوبارہ دبائیں۔</string>
+    <string name="settings_reset">ترتیبات ری سیٹ کریں</string>
+    <string name="settings_reset_confirm_title">ترتیبات ری سیٹ کریں؟</string>
+    <string name="settings_reset_confirm_body">ترتیبات پہلے جیسی ہو جائیں گی۔ پیئر شدہ PC پیئر ہی رہے گا۔</string>
+    <string name="action_cancel">منسوخ کریں</string>
+    <string name="action_reset">ری سیٹ کریں</string>
+    <string name="pair_pc_ip">PC کا IP پتہ</string>
+    <string name="pair_pc_ip_hint">PC پر پیئرنگ کوڈ کے نیچے دکھایا گیا ہے</string>
+    <string name="pair_port">پورٹ</string>
+    <string name="pair_usb_steps">1. USB کیبل سے فون کو PC سے لگائیں\n2. فون کی ترتیبات میں USB ڈیبگنگ چالو کریں\n3. PC پر USB ٹیب کھول کر شروع کریں دبائیں\n4. نیچے USB سے جوڑیں دبائیں۔ IP پتے کی ضرورت نہیں؛ اوپر کا کوڈ صرف پہلی پیئرنگ کے لیے ہے</string>
+    <string name="pair_confirm_title">دونوں اسکرین دیکھیں</string>
+    <string name="pair_confirm_body">PC کوڈ: %1$s\nیہ فون: %2$s\nتبھی آگے بڑھیں جب PC پر وہی کوڈ نظر آئیں۔</string>
+    <string name="pair_confirm_yes">مل گیا، جوڑیں</string>
+    <string name="pair_confirm_expires">یہ درخواست %1$d سیکنڈ میں ختم ہوگی۔</string>
+    <string name="home_reconnect">دوبارہ جوڑیں</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">لائیو</string>
+    <string name="keyboard_mode_compose">لکھ کر بھیجیں</string>
+    <string name="keyboard_send">بھیجیں</string>
+    <string name="keyboard_clear_all">سب صاف کریں</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">جھلک</string>
+    <string name="keyboard_close_preview">جھلک بند کریں</string>
+    <string name="keyboard_not_connected">جڑا نہیں ہے</string>
+    <string name="keyboard_error_not_claimed">کی بورڈ ابھی جڑا نہیں ہے</string>
+    <string name="keyboard_error_busy">کوئی اور فون کی بورڈ استعمال کر رہا ہے</string>
+    <string name="keyboard_error_off">PC پر کی بورڈ بند ہے</string>
+    <string name="keyboard_error_blocked_app">اس ایپ میں کی بورڈ کی اجازت نہیں</string>
+    <string name="keyboard_error_elevated">کھلی ونڈو ایڈمنسٹریٹر کے طور پر چل رہی ہے</string>
+    <string name="keyboard_error_inject_failed">وہاں متن نہیں لکھا جا سکا</string>
+    <string name="settings_keyboard">کی بورڈ</string>
+    <string name="settings_keyboard_mode">موڈ</string>
+    <string name="settings_newline">نئی لائن</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">لمبا متن چسپاں کریں</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Bluetooth سے جوڑیں</string>
+    <string name="pair_bluetooth_hint">اپنا PC منتخب کر کے جوڑیں</string>
+    <string name="pair_bluetooth_steps">1. PC اور فون پر Bluetooth چالو کریں\n2. نیچے اپنا PC منتخب کریں، یا تلاش کریں دبا کر ڈھونڈیں\n3. PC پر دکھا کوڈ درج کر کے جوڑیں</string>
+    <string name="pair_bluetooth_off">Bluetooth بند ہے</string>
+    <string name="pair_bluetooth_none">ابھی کوئی Bluetooth ڈیوائس نہیں۔ تلاش کریں دبائیں، اور دیکھیں کہ PC پر Bluetooth چالو ہے۔</string>
+    <string name="pair_bluetooth_permission">Bluetooth کی اجازت چاہیے</string>
+    <string name="pair_usb_connect">USB سے جوڑیں</string>
+    <string name="pair_bluetooth_search">تلاش کریں</string>
+    <string name="pair_bluetooth_searching">تلاش ہو رہی ہے…</string>
+    <string name="pair_bluetooth_paired">پیئر شدہ</string>
+    <string name="pair_bluetooth_nearby">قریب</string>
+    <string name="keyboard_service_channel">کی بورڈ سیشن</string>
+    <string name="keyboard_service_title">کی بورڈ جڑا ہے</string>
+    <string name="keyboard_service_text">%1$s پر لکھا جا رہا ہے</string>
+    <string name="keyboard_resync">دوبارہ بھیجیں</string>
+    <string name="keyboard_error_partial">متن کا کچھ حصہ لکھا گیا۔ PC دیکھیں، پھر دوبارہ بھیجیں۔</string>
+    <string name="keyboard_error_not_sent">کچھ متن نہیں بھیجا گیا</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">یہاں ابھی کچھ نہیں</string>
+    <string name="drop_empty_hint">اپنے PC پر پیغام، تصویر یا فائل بھیجیں، وہ یہاں نظر آئے گی۔</string>
+    <string name="drop_message_hint">پیغام</string>
+    <string name="drop_attach">منسلک کریں</string>
+    <string name="drop_voice">آواز</string>
+    <string name="drop_send">بھیجیں</string>
+    <string name="drop_dictate">بول کر لکھیں</string>
+    <string name="drop_voice_note">وائس نوٹ</string>
+    <string name="drop_share">شیئر کریں</string>
+    <string name="drop_save">محفوظ کریں</string>
+    <string name="drop_copy">کاپی کریں</string>
+    <string name="drop_download">ڈاؤن لوڈ کریں</string>
+    <string name="drop_delete">حذف کریں</string>
+    <string name="drop_delete_title">یہ آئٹم حذف کریں؟</string>
+    <string name="drop_delete_for_me">میرے لیے حذف کریں</string>
+    <string name="drop_delete_for_everyone">سب کے لیے حذف کریں</string>
+    <string name="drop_more">مزید اختیارات</string>
+    <string name="drop_close">بند کریں</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">بول کر لکھیں</string>
+    <string name="voice_stop">روکیں</string>
+    <string name="voice_auto">خودکار</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">سن رہا ہے… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">لکھا جا رہا ہے…</string>
+    <string name="voice_download">وائس پیک ڈاؤن لوڈ کریں (تقریباً 75 MB، ایک بار)</string>
+    <string name="voice_downloading">%1$s ڈاؤن لوڈ ہو رہا ہے… %2$d%%</string>
+    <string name="voice_download_failed">ڈاؤن لوڈ نہیں ہوا۔ کنکشن دیکھ کر دوبارہ کوشش کریں۔</string>
+    <string name="voice_native_missing">اس بلڈ میں بول کر لکھنا ابھی نہیں ہے</string>
+    <string name="voice_mic_needed">بول کر لکھنے کے لیے مائیکروفون کی اجازت چاہیے</string>
+    <string name="voice_failed">بول کر لکھنا رک گیا۔ دوبارہ کوشش کریں۔</string>
+    <string name="voice_hint">بولیں، متن خانے میں اور آپ کے PC پر جائے گا۔ آف لائن چلتا ہے۔</string>
+</resources>

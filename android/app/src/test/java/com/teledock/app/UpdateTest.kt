@@ -1,6 +1,9 @@
 package com.teledock.app
 
 import com.teledock.app.data.UpdateCheck
+import com.teledock.app.data.UpdateDownloadState
+import com.teledock.app.data.UpdateUiStatus
+import com.teledock.app.data.updateUiStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -167,6 +170,60 @@ class UpdateTest {
 
         val none = UpdateCheck.parseReleaseJson(releaseJson(), "0.1.3")
         assertNull(none.apkUrl)
+    }
+
+    @Test
+    fun uiStatusAlwaysShowsTheLiveState() {
+        val available = UpdateCheck.Result(
+            UpdateCheck.Status.AVAILABLE, version = "0.1.4"
+        )
+        val upToDate = UpdateCheck.Result(UpdateCheck.Status.UP_TO_DATE)
+        val checkFailed = UpdateCheck.Result(UpdateCheck.Status.FAILED)
+        // Nothing yet, and each plain result.
+        assertEquals(
+            UpdateUiStatus.NONE,
+            updateUiStatus(false, null, UpdateDownloadState.IDLE)
+        )
+        assertEquals(
+            UpdateUiStatus.AVAILABLE,
+            updateUiStatus(false, available, UpdateDownloadState.IDLE)
+        )
+        assertEquals(
+            UpdateUiStatus.UP_TO_DATE,
+            updateUiStatus(false, upToDate, UpdateDownloadState.IDLE)
+        )
+        assertEquals(
+            UpdateUiStatus.CHECK_FAILED,
+            updateUiStatus(false, checkFailed, UpdateDownloadState.IDLE)
+        )
+        // A running check/download outranks the older result, so a
+        // tap always shows feedback instead of looking dead.
+        assertEquals(
+            UpdateUiStatus.CHECKING,
+            updateUiStatus(true, available, UpdateDownloadState.IDLE)
+        )
+        assertEquals(
+            UpdateUiStatus.DOWNLOADING,
+            updateUiStatus(
+                true, available, UpdateDownloadState.DOWNLOADING
+            )
+        )
+        // Failed / permission states stay visible for the retry tap.
+        assertEquals(
+            UpdateUiStatus.DOWNLOAD_FAILED,
+            updateUiStatus(false, available, UpdateDownloadState.FAILED)
+        )
+        assertEquals(
+            UpdateUiStatus.NEEDS_PERMISSION,
+            updateUiStatus(
+                false, available, UpdateDownloadState.NEEDS_PERMISSION
+            )
+        )
+        // A fresh up-to-date result clears a stale download failure.
+        assertEquals(
+            UpdateUiStatus.UP_TO_DATE,
+            updateUiStatus(false, upToDate, UpdateDownloadState.FAILED)
+        )
     }
 
     @Test

@@ -311,7 +311,8 @@ impl KeyKind {
 }
 
 /// Edit: {backspaces, text} — one atomic Live-mode diff step: delete
-/// `backspaces` grapheme clusters before the cursor, then insert `text`.
+/// `backspaces` edit units (one code point, emoji sequence as one; see
+/// `grapheme::edit_units`) before the cursor, then insert `text`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditPayload {
     pub backspaces: u32,

@@ -4,7 +4,11 @@ import java.text.BreakIterator
 import java.util.IdentityHashMap
 import java.util.Locale
 
-/** Grapheme-cluster segmentation and the Live-mode diff. */
+/**
+ * Grapheme-cluster segmentation (chunking / size limits / the phone
+ * box's own Backspace button) and the Live-mode diff, whose backspace
+ * unit is [editUnits].
+ */
 object KeyboardDiff {
     const val MAX_TEXT_GRAPHEMES = 2000
 
@@ -43,6 +47,43 @@ object KeyboardDiff {
     }
 
     fun graphemeCount(text: String): Int = graphemes(text).size
+
+    /**
+     * Split into Live-edit units: what one Backspace press in the target
+     * app (Chrome / Windows edit controls) actually deletes. That is one
+     * code point — a Bengali vowel sign or virama is its own unit, so
+     * টা -> টাই is a plain insert of ই and আমি -> আম is one backspace —
+     * except that an emoji sequence deletes as one: an emoji modifier, a
+     * variation selector, a ZWJ and the code point after it, and a
+     * regional-indicator pair all join the previous unit. The Rust
+     * `grapheme::edit_units` implements the identical rule; the two must
+     * never drift.
+     */
+    fun editUnits(text: String): List<String> {
+        if (text.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val part = text.substring(i, i + Character.charCount(cp))
+            val prev = out.lastOrNull()
+            val joinPrev = prev != null && (
+                isEmojiModifier(part) ||
+                    isVariationSelector(part) ||
+                    cp == 0x200D || // ZWJ joins the previous unit
+                    prev.codePointBefore(prev.length) == 0x200D ||
+                    (isRegionalIndicator(part) &&
+                        endsWithSingleRegionalIndicator(prev))
+                )
+            if (joinPrev) {
+                out[out.lastIndex] = prev + part
+            } else {
+                out.add(part)
+            }
+            i += Character.charCount(cp)
+        }
+        return out
+    }
 
     /**
      * Vowel signs and other combining marks (া ি ী ং ্...) belong to the
@@ -96,13 +137,14 @@ object KeyboardDiff {
 
     /**
      * Diff old -> new as one edit at the PC cursor (which mirrors the end of
-     * the phone text): keep the common grapheme prefix, delete the rest of
-     * the old text, insert the new tail.
+     * the phone text): keep the common edit-unit prefix, delete the rest of
+     * the old text, insert the new tail. Counted in [editUnits] so the
+     * backspaces match what the target app deletes per press.
      */
     fun diff(old: String, new: String): Edit {
         if (old == new) return Edit(0, "")
-        val oldG = graphemes(old)
-        val newG = graphemes(new)
+        val oldG = editUnits(old)
+        val newG = editUnits(new)
         var prefix = 0
         while (prefix < oldG.size && prefix < newG.size && oldG[prefix] == newG[prefix]) {
             prefix++
@@ -120,19 +162,28 @@ object KeyboardDiff {
         return graphemes(text).chunked(max).map { it.joinToString("") }
     }
 
-    /** Remove the last grapheme cluster (Backspace button on local text). */
+    /**
+     * Remove the last grapheme cluster. Only for the phone box's own
+     * Backspace button, where the user's intent is "delete the visible
+     * cluster"; the Live diff then translates that into however many
+     * edit-unit backspaces the PC needs. Never use this to apply a
+     * backspace count that came from / goes to the PC.
+     */
     fun dropLastGrapheme(text: String): String {
         val clusters = graphemes(text)
         if (clusters.isEmpty()) return text
         return clusters.dropLast(1).joinToString("")
     }
 
-    /** Remove the last [count] grapheme clusters. */
-    fun dropLastGraphemes(text: String, count: Int): String {
+    /**
+     * Remove the last [count] edit units: applying a backspace count to
+     * a string the way the target app would.
+     */
+    fun dropLastEditUnits(text: String, count: Int): String {
         if (count <= 0) return text
-        val clusters = graphemes(text)
-        if (count >= clusters.size) return ""
-        return clusters.dropLast(count).joinToString("")
+        val units = editUnits(text)
+        if (count >= units.size) return ""
+        return units.dropLast(count).joinToString("")
     }
 }
 
@@ -704,7 +755,7 @@ class KeyboardSender {
         val declBase = group.landedMessages
             .lastOrNull { it !== failedChunk }
             ?.resultingText ?: group.baseText
-        var landing = KeyboardDiff.dropLastGraphemes(
+        var landing = KeyboardDiff.dropLastEditUnits(
             declBase, appliedBackspaces
         ) + appliedText
         dependentAcked.forEach { (message, order) ->
@@ -753,7 +804,7 @@ class KeyboardSender {
         ) {
             return false
         }
-        val base = KeyboardDiff.dropLastGraphemes(
+        val base = KeyboardDiff.dropLastEditUnits(
             fragments.first().value.baseText,
             appliedBackspaces
         ) + appliedText
@@ -1179,7 +1230,7 @@ class KeyboardSender {
         effect: CumulativeEffect
     ): String = when (val message = effect.message) {
         is KeyboardMessage.Edit ->
-            KeyboardDiff.dropLastGraphemes(
+            KeyboardDiff.dropLastEditUnits(
                 text, message.payload.backspaces
             ) + message.payload.text
         is KeyboardMessage.Insert -> text + message.payload.text
@@ -1188,7 +1239,7 @@ class KeyboardSender {
             val diff = KeyboardDiff.diff(
                 effect.baseAckedText, effect.resultingText
             )
-            KeyboardDiff.dropLastGraphemes(
+            KeyboardDiff.dropLastEditUnits(
                 text, diff.backspaces
             ) + diff.text
         }
@@ -1682,13 +1733,13 @@ class KeyboardSender {
                         )
                     )
                     val landing = rebuildCumulativeLanding()
-                        ?: (KeyboardDiff.dropLastGraphemes(
+                        ?: (KeyboardDiff.dropLastEditUnits(
                             base, appliedBackspaces
                         ) + appliedText)
                     return landing to seed.origin
                 }
             }
-            return (KeyboardDiff.dropLastGraphemes(
+            return (KeyboardDiff.dropLastEditUnits(
                 base, appliedBackspaces
             ) + appliedText) to base
         }
@@ -1729,7 +1780,7 @@ class KeyboardSender {
             )
         )
         val landing = rebuildCumulativeLanding()
-            ?: (KeyboardDiff.dropLastGraphemes(
+            ?: (KeyboardDiff.dropLastEditUnits(
                 foldBase, appliedBackspaces
             ) + appliedText)
         if (captureBase != null) {
@@ -5480,7 +5531,7 @@ class KeyboardSender {
         val chunks = KeyboardDiff.chunkText(edit.text)
         if (backspacesLeft == 0 && chunks.isEmpty()) return messages
         while (backspacesLeft > KeyboardDiff.MAX_TEXT_GRAPHEMES) {
-            current = KeyboardDiff.dropLastGraphemes(
+            current = KeyboardDiff.dropLastEditUnits(
                 current, KeyboardDiff.MAX_TEXT_GRAPHEMES
             )
             messages.add(
@@ -5491,7 +5542,7 @@ class KeyboardSender {
             )
             backspacesLeft -= KeyboardDiff.MAX_TEXT_GRAPHEMES
         }
-        current = KeyboardDiff.dropLastGraphemes(current, backspacesLeft) +
+        current = KeyboardDiff.dropLastEditUnits(current, backspacesLeft) +
             (chunks.firstOrNull() ?: "")
         messages.add(
             KeyboardMessage.Edit(
@@ -6245,6 +6296,16 @@ class KeyboardSendGate(private val minIntervalMs: Long = 60) {
  * Flush scheduler used by every Live change AND key button: the delayed flush
  * must acquire the gate again (a timer firing early or a key press in between
  * can never produce two flushes inside 60ms).
+ *
+ * This is a leading-edge throttle, deliberately not a trailing debounce:
+ * the first change after a pause flushes immediately (zero added latency,
+ * so typing feels realtime and a half-finished word is already correct on
+ * the PC because the diff is state-based), and changes inside the 60ms
+ * window coalesce into one trailing flush that reads the latest box text.
+ * Waiting for a typing pause before sending anything would add that pause
+ * to every word and fix nothing: intermediate states are never queued
+ * (ack-paced [LiveEditCoalescer] on the phone, net-compose on the desktop),
+ * so there is no broken-word state to debounce away.
  */
 class LiveFlushScheduler(private val gate: KeyboardSendGate = KeyboardSendGate()) {
     sealed interface Decision {

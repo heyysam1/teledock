@@ -27,15 +27,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * (Keyboard WiFi) unit tests: grapheme diff, sender state machine, canonical
- * payloads.
+ * (Keyboard WiFi) unit tests: edit-unit diff, sender state machine,
+ * canonical payloads.
  */
 class KeyboardTest {
 
+    /**
+     * The target app (Chrome textbox / Windows edit): one Backspace
+     * deletes exactly one code point, never a whole grapheme cluster.
+     * This is the model the diff must satisfy; the old grapheme diff
+     * turned টা -> টাই into backspace + টাই, which landed as টটাই.
+     */
     private fun applyEdit(old: String, edit: KeyboardDiff.Edit): String {
         var result = old
-        repeat(edit.backspaces) { result = KeyboardDiff.dropLastGrapheme(result) }
+        repeat(edit.backspaces) {
+            if (result.isNotEmpty()) {
+                val cp = result.codePointBefore(result.length)
+                result = result.dropLast(Character.charCount(cp))
+            }
+        }
         return result + edit.text
+    }
+
+    private fun typeStepsTargetApp(steps: List<String>): String {
+        var field = ""
+        var prev = ""
+        for (step in steps) {
+            field = applyEdit(field, KeyboardDiff.diff(prev, step))
+            assertEquals("step $prev -> $step", step, field)
+            prev = step
+        }
+        return field
     }
 
     @Test
@@ -75,8 +97,11 @@ class KeyboardTest {
             assertEquals(step, pc)
             prev = step
         }
+        // ক -> ক্ষ is a plain insert of virama + ষ; a backspace would
+        // delete ক itself in the target app.
         val conjunct = KeyboardDiff.diff("ক", "ক্ষ")
-        assertEquals(1, conjunct.backspaces)
+        assertEquals(0, conjunct.backspaces)
+        assertEquals("্ষ", conjunct.text)
         assertEquals("ক্ষ", applyEdit("ক", conjunct))
         assertEquals("ক্ষ", applyEdit("ক্", KeyboardDiff.diff("ক্", "ক্ষ")))
     }
@@ -109,6 +134,68 @@ class KeyboardTest {
     }
 
     @Test
+    fun editUnitsSplitCodePointsButJoinEmoji() {
+        assertEquals(listOf("ট", "া"), KeyboardDiff.editUnits("টা"))
+        assertEquals(listOf("ক", "্", "ষ"), KeyboardDiff.editUnits("ক্ষ"))
+        assertEquals(listOf("আ", "ম", "ি"), KeyboardDiff.editUnits("আমি"))
+        assertEquals(listOf("👍🏽"), KeyboardDiff.editUnits("👍🏽"))
+        assertEquals(listOf("❤️"), KeyboardDiff.editUnits("❤️"))
+        assertEquals(
+            listOf("👨‍👩‍👧‍👦"),
+            KeyboardDiff.editUnits("👨‍👩‍👧‍👦")
+        )
+        assertEquals(
+            listOf("🇧🇩", "🇮🇳"),
+            KeyboardDiff.editUnits("🇧🇩🇮🇳")
+        )
+        assertEquals(listOf("a", "👍", "b"), KeyboardDiff.editUnits("a👍b"))
+        // Applying a backspace count pops edit units, not clusters.
+        assertEquals("আমি ক্", KeyboardDiff.dropLastEditUnits("আমি ক্ষ", 1))
+        assertEquals("hi ", KeyboardDiff.dropLastEditUnits("hi 👍🏽", 1))
+    }
+
+    @Test
+    fun typingInTargetAppNeverDuplicates() {
+        // Sami's real test: the old grapheme diff landed টটাইপ here.
+        assertEquals(
+            "টাইপ",
+            typeStepsTargetApp(listOf("ট", "টা", "টাই", "টাইপ"))
+        )
+        // টা -> টাই is insert-only now.
+        val tai = KeyboardDiff.diff("টা", "টাই")
+        assertEquals(0, tai.backspaces)
+        assertEquals("ই", tai.text)
+        assertEquals("ক্ষ", typeStepsTargetApp(listOf("ক", "ক্", "ক্ষ")))
+        assertEquals(
+            "লিখলে",
+            typeStepsTargetApp(listOf("লি", "লিখ", "লিখলে"))
+        )
+        assertEquals("করে", typeStepsTargetApp(listOf("ক", "কর", "করে")))
+        // Voice revision: the tail word is replaced mid-stream.
+        assertEquals(
+            "আমি বাজারে যাব কাল",
+            typeStepsTargetApp(
+                listOf(
+                    "আমি বাজারে",
+                    "আমি বাজারে যাবো",
+                    "আমি বাজারে যাব",
+                    "আমি বাজারে যাব কাল"
+                )
+            )
+        )
+        // Deleting back through vowel signs, one code point per press.
+        assertEquals(
+            "",
+            typeStepsTargetApp(listOf("টাইপ", "টাই", "টা", "ট", ""))
+        )
+        // Emoji modifier change is one backspace + the new emoji.
+        val emoji = KeyboardDiff.diff("👍", "👍🏽")
+        assertEquals(1, emoji.backspaces)
+        assertEquals("👍🏽", emoji.text)
+        assertEquals("👍🏽", applyEdit("👍", emoji))
+    }
+
+    @Test
     fun diffSelectionDeleteAndPasteReplace() {
         // Select a middle word and press Backspace/Delete.
         val old = "আমি স্কুলে যাই"
@@ -117,9 +204,10 @@ class KeyboardTest {
         // Paste over the selection.
         val pasted = "আমি কলেজে যাই"
         assertEquals(pasted, applyEdit(old, KeyboardDiff.diff(old, pasted)))
-        // Select all + delete is Clear All.
+        // Select all + delete is Clear All: one backspace per edit unit
+        // (code point), not per grapheme cluster.
         val clear = KeyboardDiff.diff(old, "")
-        assertEquals(KeyboardDiff.graphemeCount(old), clear.backspaces)
+        assertEquals(KeyboardDiff.editUnits(old).size, clear.backspaces)
         assertEquals("", applyEdit(old, clear))
     }
 
@@ -133,7 +221,7 @@ class KeyboardTest {
         assertEquals(1, messages.size)
         val edit = (messages[0] as KeyboardMessage.Edit).payload
         assertEquals(
-            EditPayload(KeyboardDiff.graphemeCount("আমি ভালো"), ""),
+            EditPayload(KeyboardDiff.editUnits("আমি ভালো").size, ""),
             edit
         )
         // Typing again after Clear All appends from empty.
@@ -330,6 +418,8 @@ class KeyboardTest {
 
         assertEquals("আমি\n", sender.applyKeyToLocalText("আমি", "enter"))
         assertEquals("আমি\t", sender.applyKeyToLocalText("আমি", "tab"))
+        // The phone box button deletes the visible cluster (মি); the
+        // Live diff turns that into 2 edit-unit backspaces for the PC.
         assertEquals("আ", sender.applyKeyToLocalText("আমি", "backspace"))
         // Empty box: Backspace must go to the PC as a direct key.
         assertNull(sender.applyKeyToLocalText("", "backspace"))
@@ -363,6 +453,61 @@ class KeyboardTest {
         assertFalse(gate.tryAcquire(1030))
         assertEquals(30L, gate.waitMs(1030))
         assertTrue(gate.tryAcquire(1060))
+    }
+
+    @Test
+    fun leadingEdgeFlushImmediateBurstCoalescesToLatest() {
+        // No trailing debounce: the first change after a pause goes out
+        // at once (realtime feel, no word-end wait), and a burst inside
+        // the 60ms window becomes one trailing flush of the latest box.
+        val scheduler = com.teledock.app.protocol.LiveFlushScheduler()
+        assertEquals(
+            com.teledock.app.protocol.LiveFlushScheduler.Decision.FlushNow,
+            scheduler.onChange(1000)
+        )
+        assertEquals(
+            com.teledock.app.protocol.LiveFlushScheduler.Decision
+                .Schedule(50),
+            scheduler.onChange(1010)
+        )
+        assertEquals(
+            com.teledock.app.protocol.LiveFlushScheduler.Decision
+                .AlreadyScheduled,
+            scheduler.onChange(1030)
+        )
+        assertEquals(
+            com.teledock.app.protocol.LiveFlushScheduler.Decision.FlushNow,
+            scheduler.onTimer(1060)
+        )
+
+        // While that first batch is unacked, mid-word states generate
+        // nothing; on settle only the latest state is diffed and sent,
+        // so টা / টাই never reach the PC as separate edits.
+        val sender = KeyboardSender()
+        val coordinator =
+            KeyboardFlushCoordinator(sender, DirectKeyAccumulator())
+        val first = coordinator.flush(liveMode = true, currentText = "ট")
+        assertEquals(1, first.size)
+        sender.trackSent(1, first[0])
+        assertTrue(
+            coordinator.flush(liveMode = true, currentText = "টা")
+                .isEmpty()
+        )
+        assertTrue(
+            coordinator.flush(liveMode = true, currentText = "টাইপ")
+                .isEmpty()
+        )
+        sender.onAck(1, "টাইপ")
+        val settled = coordinator.onSettled(
+            liveMode = true, currentText = "টাইপ"
+        )
+        assertEquals(1, settled.size)
+        val edit = (settled[0] as KeyboardMessage.Edit).payload
+        assertEquals(EditPayload(0, "াইপ"), edit)
+        assertEquals(
+            "টাইপ",
+            applyEdit("ট", KeyboardDiff.Edit(edit.backspaces, edit.text))
+        )
     }
 
     @Test

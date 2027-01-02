@@ -73,6 +73,8 @@
     <string name="update_download">ডাউনলোড</string>
     <string name="update_dismiss">বন্ধ করুন</string>
     <string name="update_downloading">আপডেট ডাউনলোড হচ্ছে… %1$d%%</string>
+    <string name="update_downloading_indeterminate">আপডেট ডাউনলোড হচ্ছে…</string>
+    <string name="update_retry">আবার ডাউনলোড চেষ্টা করুন</string>
     <string name="update_install_failed">আপডেট ডাউনলোড করা যায়নি। আবার চেষ্টা করতে ডাউনলোড চাপুন।</string>
     <string name="update_allow_install">Tele Dock কে আপডেট install করার অনুমতি দিয়ে আবার ডাউনলোড চাপুন।</string>
     <string name="settings_reset">সেটিংস রিসেট করুন</string>
@@ -83,7 +85,10 @@
     <string name="pair_pc_ip">PC এর IP ঠিকানা</string>
     <string name="pair_pc_ip_hint">PC তে পেয়ারিং কোডের নিচে দেখানো আছে</string>
     <string name="pair_port">পোর্ট</string>
-    <string name="pair_usb_steps">১. USB কেবল দিয়ে ফোনটি PC তে লাগান\n২. ফোনের সেটিংসে USB tethering চালু করুন\n৩. উপরে কোড আর PC এর ঠিকানা লিখে সংযোগ করুন</string>
+    <string name="pair_usb_steps">১. USB কেবল দিয়ে ফোনটি PC তে লাগান
+২. ফোনের সেটিংসে USB debugging চালু করুন
+৩. PC তে USB tab খুলে Start চাপুন
+৪. নিচে USB দিয়ে সংযোগ করুন চাপুন। IP ঠিকানা লাগবে না; উপরের কোড শুধু প্রথম পেয়ারিংয়ের জন্য</string>
     <string name="pair_confirm_title">দুই স্ক্রিন মিলিয়ে দেখুন</string>
     <string name="pair_confirm_body">PC কোড: %1$s\nএই ফোন: %2$s\nPC তে একই কোড দেখালেই কেবল এগিয়ে যান।</string>
     <string name="pair_confirm_yes">মিলেছে, সংযোগ করুন</string>
@@ -117,11 +122,17 @@
     <!-- Bluetooth / USB -->
     <string name="pair_bluetooth_title">Bluetooth দিয়ে সংযোগ করুন</string>
     <string name="pair_bluetooth_hint">আপনার PC বেছে নিয়ে সংযোগ করুন</string>
-    <string name="pair_bluetooth_steps">১. Bluetooth সেটিংসে এই ফোনটি PC এর সাথে পেয়ার করুন\n২. নিচে আপনার PC বেছে নিন\n৩. PC তে দেখানো কোডটি লিখে সংযোগ করুন</string>
+    <string name="pair_bluetooth_steps">১. PC আর ফোনে Bluetooth চালু করুন
+২. নিচে আপনার PC বেছে নিন, অথবা খুঁজতে Search চাপুন
+৩. PC তে দেখানো কোডটি লিখে সংযোগ করুন</string>
     <string name="pair_bluetooth_off">Bluetooth বন্ধ আছে</string>
-    <string name="pair_bluetooth_none">কোনো পেয়ার করা ডিভাইস নেই</string>
+    <string name="pair_bluetooth_none">এখনো কোনো Bluetooth ডিভাইস নেই। Search চাপুন, আর PC তে Bluetooth চালু আছে কিনা দেখুন।</string>
     <string name="pair_bluetooth_permission">Bluetooth অনুমতি দরকার</string>
     <string name="pair_usb_connect">USB দিয়ে সংযোগ করুন</string>
+    <string name="pair_bluetooth_search">খুঁজুন</string>
+    <string name="pair_bluetooth_searching">খোঁজা হচ্ছে…</string>
+    <string name="pair_bluetooth_paired">পেয়ার করা</string>
+    <string name="pair_bluetooth_nearby">কাছাকাছি</string>
     <string name="keyboard_service_channel">কীবোর্ড সেশন</string>
     <string name="keyboard_service_title">কীবোর্ড সংযুক্ত</string>
     <string name="keyboard_service_text">%1$s তে লেখা যাচ্ছে</string>

@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Главная</string>
+    <string name="nav_pair">Связать</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="action_back">Назад</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">Не подключено</string>
+    <string name="home_connected_to">Подключено к %1$s</string>
+    <string name="home_connecting">Подключение…</string>
+    <string name="home_pair_hint">Свяжитесь с ПК, чтобы начать</string>
+    <string name="home_pair_button">Связать с ПК</string>
+    <string name="feature_keyboard">Клавиатура</string>
+    <string name="feature_microphone">Микрофон</string>
+    <string name="feature_webcam">Веб-камера</string>
+    <string name="feature_off">Выкл.</string>
+    <string name="feature_on">Вкл.</string>
+    <string name="feature_unavailable">Не подключено</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Свяжитесь с ПК</string>
+    <string name="pair_scan_title">Сканируйте код на ПК</string>
+    <string name="pair_scan_button">Сканировать QR-код</string>
+    <string name="pair_camera_needed">Для сканирования кода нужен доступ к камере</string>
+    <string name="pair_camera_allow">Разрешить камеру</string>
+    <string name="pair_or_code">Или введите 6-значный код</string>
+    <string name="pair_code_hint">6-значный код</string>
+    <string name="pair_connect">Подключиться</string>
+    <string name="pair_connecting">Подключение…</string>
+    <string name="pair_found_pc">Найден %1$s</string>
+    <string name="pair_confirm_fingerprint">Проверьте, что код совпадает с ПК: %1$s</string>
+    <string name="pair_failed">Не удалось подключиться. Проверьте код и попробуйте снова.</string>
+    <string name="pair_code_incomplete">Введите полный 6-значный код</string>
+    <string name="pair_qr_invalid">Этот код не является кодом сопряжения Tele Dock</string>
+    <string name="pair_usb_title">Подключиться USB-кабелем</string>
+    <string name="pair_usb_hint">Подключите телефон к ПК, затем подключитесь</string>
+    <string name="pair_usb_button">Подключиться по USB</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_my_pc">Мой ПК</string>
+    <string name="settings_no_pc">ПК ещё не связан</string>
+    <string name="settings_last_connected">Последнее подключение %1$s</string>
+    <string name="settings_permissions">Разрешения</string>
+    <string name="permission_camera">Камера</string>
+    <string name="permission_notifications">Уведомления</string>
+    <string name="permission_granted">Разрешено</string>
+    <string name="permission_not_granted">Не разрешено</string>
+    <string name="settings_connection_priority">Приоритет подключения</string>
+    <string name="settings_move_up">Вверх</string>
+    <string name="settings_move_down">Вниз</string>
+    <string name="settings_theme">Тема</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="settings_language">Язык</string>
+    <string name="settings_auto_reconnect">Автопереподключение</string>
+    <string name="settings_notifications">Уведомления</string>
+    <string name="settings_haptic">Виброотклик</string>
+    <string name="settings_about">О программе</string>
+    <string name="settings_version">Версия %1$s</string>
+    <string name="settings_check_updates">Проверить обновления</string>
+    <string name="settings_checking_updates">Проверка…</string>
+    <string name="settings_up_to_date">У вас последняя версия</string>
+    <string name="settings_update_failed">Не удалось проверить. Попробуйте позже.</string>
+    <string name="update_available">Доступен Tele Dock %1$s</string>
+    <string name="update_download">Скачать</string>
+    <string name="update_dismiss">Скрыть</string>
+    <string name="update_downloading">Загрузка обновления… %1$d%%</string>
+    <string name="update_downloading_indeterminate">Загрузка обновления…</string>
+    <string name="update_retry">Повторить загрузку</string>
+    <string name="update_install_failed">Не удалось скачать обновление. Нажмите «Скачать», чтобы попробовать снова.</string>
+    <string name="update_allow_install">Разрешите Tele Dock устанавливать обновления, затем нажмите «Скачать» ещё раз.</string>
+    <string name="settings_reset">Сбросить настройки</string>
+    <string name="settings_reset_confirm_title">Сбросить настройки?</string>
+    <string name="settings_reset_confirm_body">Настройки вернутся к стандартным. Связанный ПК останется связанным.</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_reset">Сбросить</string>
+    <string name="pair_pc_ip">IP-адрес ПК</string>
+    <string name="pair_pc_ip_hint">Показан на ПК под кодом сопряжения</string>
+    <string name="pair_port">Порт</string>
+    <string name="pair_usb_steps">1. Подключите телефон к ПК USB-кабелем\n2. Включите отладку по USB в настройках телефона\n3. На ПК откройте вкладку USB и нажмите «Запустить»\n4. Нажмите «Подключиться по USB» ниже. IP-адрес не нужен; код выше только для первого сопряжения</string>
+    <string name="pair_confirm_title">Проверьте оба экрана</string>
+    <string name="pair_confirm_body">Код ПК: %1$s\nЭтот телефон: %2$s\nПродолжайте, только если ПК показывает те же коды.</string>
+    <string name="pair_confirm_yes">Совпадает, подключиться</string>
+    <string name="pair_confirm_expires">Запрос истекает через %1$d с.</string>
+    <string name="home_reconnect">Переподключить</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">Прямой ввод</string>
+    <string name="keyboard_mode_compose">Составление</string>
+    <string name="keyboard_send">Отправить</string>
+    <string name="keyboard_clear_all">Очистить всё</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">Предпросмотр</string>
+    <string name="keyboard_close_preview">Закрыть предпросмотр</string>
+    <string name="keyboard_not_connected">Не подключено</string>
+    <string name="keyboard_error_not_claimed">Клавиатура ещё не подключена</string>
+    <string name="keyboard_error_busy">Клавиатуру использует другой телефон</string>
+    <string name="keyboard_error_off">Клавиатура выключена на ПК</string>
+    <string name="keyboard_error_blocked_app">Клавиатура запрещена в этом приложении</string>
+    <string name="keyboard_error_elevated">Активное окно запущено от имени администратора</string>
+    <string name="keyboard_error_inject_failed">Не удалось ввести текст туда</string>
+    <string name="settings_keyboard">Клавиатура</string>
+    <string name="settings_keyboard_mode">Режим</string>
+    <string name="settings_newline">Новая строка</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">Вставлять длинный текст</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Подключиться по Bluetooth</string>
+    <string name="pair_bluetooth_hint">Выберите ПК и подключитесь</string>
+    <string name="pair_bluetooth_steps">1. Включите Bluetooth на ПК и телефоне\n2. Выберите ПК ниже или нажмите «Найти»\n3. Введите код с экрана ПК и подключитесь</string>
+    <string name="pair_bluetooth_off">Bluetooth выключен</string>
+    <string name="pair_bluetooth_none">Устройств Bluetooth пока нет. Нажмите «Найти» и убедитесь, что Bluetooth на ПК включён.</string>
+    <string name="pair_bluetooth_permission">Нужен доступ к Bluetooth</string>
+    <string name="pair_usb_connect">Подключиться по USB</string>
+    <string name="pair_bluetooth_search">Найти</string>
+    <string name="pair_bluetooth_searching">Поиск…</string>
+    <string name="pair_bluetooth_paired">Связано</string>
+    <string name="pair_bluetooth_nearby">Рядом</string>
+    <string name="keyboard_service_channel">Сеанс клавиатуры</string>
+    <string name="keyboard_service_title">Клавиатура подключена</string>
+    <string name="keyboard_service_text">Ввод на %1$s</string>
+    <string name="keyboard_resync">Отправить снова</string>
+    <string name="keyboard_error_partial">Введена часть текста. Проверьте ПК и отправьте снова.</string>
+    <string name="keyboard_error_not_sent">Часть текста не отправлена</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">Здесь пока пусто</string>
+    <string name="drop_empty_hint">Отправьте сообщение, фото или файл на ПК, и он появится здесь.</string>
+    <string name="drop_message_hint">Сообщение</string>
+    <string name="drop_attach">Прикрепить</string>
+    <string name="drop_voice">Голос</string>
+    <string name="drop_send">Отправить</string>
+    <string name="drop_dictate">Диктовать</string>
+    <string name="drop_voice_note">Голосовая заметка</string>
+    <string name="drop_share">Поделиться</string>
+    <string name="drop_save">Сохранить</string>
+    <string name="drop_copy">Копировать</string>
+    <string name="drop_download">Скачать</string>
+    <string name="drop_delete">Удалить</string>
+    <string name="drop_delete_title">Удалить этот элемент?</string>
+    <string name="drop_delete_for_me">Удалить у меня</string>
+    <string name="drop_delete_for_everyone">Удалить у всех</string>
+    <string name="drop_more">Другие действия</string>
+    <string name="drop_close">Закрыть</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">Диктовать</string>
+    <string name="voice_stop">Стоп</string>
+    <string name="voice_auto">Авто</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">Слушаем… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">Записываем…</string>
+    <string name="voice_download">Скачать голосовые пакеты (около 75 МБ, один раз)</string>
+    <string name="voice_downloading">Загрузка %1$s… %2$d%%</string>
+    <string name="voice_download_failed">Загрузка не удалась. Проверьте подключение и попробуйте снова.</string>
+    <string name="voice_native_missing">Голосовой диктовки в этой сборке пока нет</string>
+    <string name="voice_mic_needed">Для диктовки нужен доступ к микрофону</string>
+    <string name="voice_failed">Диктовка остановилась. Попробуйте снова.</string>
+    <string name="voice_hint">Говорите, и текст попадёт в поле и на ПК. Работает офлайн.</string>
+</resources>

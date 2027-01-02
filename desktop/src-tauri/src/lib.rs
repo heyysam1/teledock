@@ -12,6 +12,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WindowEvent};
+use tele_dock_core::adb::{AdbDevice, UsbStart};
 use tele_dock_core::keyboard::codes;
 use tele_dock_core::pairing::fingerprint_short_from_hex;
 use tele_dock_core::protocol::{
@@ -21,9 +22,9 @@ use tele_dock_core::protocol::{
 use tele_dock_core::settings::{Language, Settings};
 use tele_dock_core::storage::{PairedDevice, Store};
 use tele_dock_core::{
-    BluetoothAvailability, DesktopServer, InjectOptions, KeyboardContext, KeyboardHub,
-    KeyboardOutcome, KeyboardQueue, KeyboardReceiver, Session, SessionWriter, StreamKind,
-    DEFAULT_PORT,
+    BluetoothAvailability, BluetoothDeviceInfo, DesktopServer, InjectOptions, KeyboardContext,
+    KeyboardHub, KeyboardOutcome, KeyboardQueue, KeyboardReceiver, Session, SessionWriter,
+    StreamKind, DEFAULT_PORT,
 };
 
 struct AppState {
@@ -32,6 +33,11 @@ struct AppState {
     pending_confirms: Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>>,
     tray_status: Mutex<Option<MenuItem<tauri::Wry>>>,
     tray_keyboard: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_microphone: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_webcam: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_open: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_settings: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_quit: Mutex<Option<MenuItem<tauri::Wry>>>,
     hub: KeyboardHub,
     /// Kept alive for the app's lifetime; sessions submit through clones.
     #[allow(dead_code)]
@@ -107,7 +113,11 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+fn set_settings(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<(), String> {
     let mode_changed = state.server.settings().keyboard_mode != settings.keyboard_mode;
     state
         .server
@@ -118,6 +128,8 @@ fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), St
         state.hub.clear_mirror_shadow();
     }
     push_settings(&state.writers, &state.server.settings());
+    // Tray labels follow the (possibly new) UI language immediately.
+    refresh_connection_ui(&app, &state.server);
     Ok(())
 }
 
@@ -134,6 +146,9 @@ fn push_settings(writers: &Arc<Mutex<HashMap<String, (u64, SessionWriter)>>>, se
 struct TransportInfo {
     usb_host: Option<String>,
     bluetooth_available: bool,
+    /// Why the Bluetooth listener last failed, when it did. The pairing
+    /// tab shows a plain version; debug mode shows this verbatim.
+    bluetooth_error: Option<String>,
 }
 
 #[tauri::command]
@@ -141,7 +156,222 @@ fn get_transport_info(state: State<'_, AppState>) -> TransportInfo {
     TransportInfo {
         usb_host: usb_tethering_host(),
         bluetooth_available: state.bluetooth.is_available(),
+        bluetooth_error: state.bluetooth.last_error(),
     }
+}
+
+/// Bluetooth tab facts: listener state, whether Windows has a radio at
+/// all, and the devices Windows knows (plus a live inquiry when asked).
+#[derive(Serialize)]
+struct BluetoothInfo {
+    available: bool,
+    radio_present: bool,
+    radio_name: Option<String>,
+    error: Option<String>,
+    devices: Vec<BluetoothDeviceInfo>,
+}
+
+#[tauri::command]
+async fn get_bluetooth_info(
+    state: State<'_, AppState>,
+    inquiry: bool,
+) -> Result<BluetoothInfo, String> {
+    let bluetooth = state.bluetooth.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        let (radio_present, radio_name, devices) = {
+            let radio = tele_dock_core::windows_bluetooth::bluetooth_radio();
+            let devices = tele_dock_core::windows_bluetooth::list_bluetooth_devices(inquiry);
+            (
+                radio.is_some(),
+                radio.map(|(name, _)| name).filter(|n| !n.is_empty()),
+                devices,
+            )
+        };
+        #[cfg(not(windows))]
+        let (radio_present, radio_name, devices) = (false, None, Vec::new());
+        BluetoothInfo {
+            available: bluetooth.is_available(),
+            radio_present,
+            radio_name,
+            error: bluetooth.last_error(),
+            devices,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// USB tab facts: the adb we would use and the devices it sees.
+#[derive(Serialize)]
+struct UsbInfo {
+    adb_found: bool,
+    adb_path: Option<String>,
+    devices: Vec<UsbDeviceInfo>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+struct UsbDeviceInfo {
+    serial: String,
+    state: String,
+    label: String,
+    ready: bool,
+    reverse_active: bool,
+}
+
+fn adb_for(app: &tauri::AppHandle, state: &AppState) -> Option<PathBuf> {
+    let settings = state.server.settings();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    let resource_dir = app.path().resource_dir().ok();
+    tele_dock_core::adb::find_adb(
+        Some(settings.adb_path.as_str()),
+        exe_dir.as_deref(),
+        resource_dir.as_deref(),
+    )
+}
+
+fn usb_port(state: &AppState) -> u16 {
+    state
+        .server
+        .local_addr()
+        .map(|addr| addr.port())
+        .unwrap_or(DEFAULT_PORT)
+}
+
+#[tauri::command]
+async fn get_usb_info(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UsbInfo, String> {
+    let adb = adb_for(&app, &state);
+    let port = usb_port(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(adb) = adb else {
+            return UsbInfo {
+                adb_found: false,
+                adb_path: None,
+                devices: Vec::new(),
+                error: None,
+            };
+        };
+        let adb_path = Some(adb.to_string_lossy().to_string());
+        match tele_dock_core::adb::list_devices(&adb) {
+            Ok(devices) => UsbInfo {
+                adb_found: true,
+                adb_path,
+                devices: devices
+                    .into_iter()
+                    .map(|device: AdbDevice| UsbDeviceInfo {
+                        ready: device.is_ready(),
+                        reverse_active: device.is_ready()
+                            && tele_dock_core::adb::reverse_is_active(&adb, &device.serial, port),
+                        serial: device.serial,
+                        state: device.state,
+                        label: device.label,
+                    })
+                    .collect(),
+                error: None,
+            },
+            Err(error) => UsbInfo {
+                adb_found: true,
+                adb_path,
+                devices: Vec::new(),
+                error: Some(error),
+            },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// One-click USB start for one listed device: adb reverse + open the app
+/// on the phone. Pairing still gates the session that follows.
+#[tauri::command]
+async fn start_usb(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    serial: String,
+) -> Result<UsbStart, String> {
+    let adb = adb_for(&app, &state).ok_or_else(|| "adb not found".to_string())?;
+    let port = usb_port(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        tele_dock_core::adb::start_usb(&adb, &serial, port)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn stop_usb(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    serial: String,
+) -> Result<(), String> {
+    let adb = adb_for(&app, &state).ok_or_else(|| "adb not found".to_string())?;
+    let port = usb_port(&state);
+    tauri::async_runtime::spawn_blocking(move || tele_dock_core::adb::stop_usb(&adb, &serial, port))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Advanced-settings diagnostics (debug mode): the raw connection facts,
+/// so a "not available" report carries its reason with it.
+#[tauri::command]
+async fn get_diagnostics(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let bluetooth = state.bluetooth.clone();
+    let adb = adb_for(&app, &state);
+    let port = usb_port(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut lines = vec![
+            format!("desktop port: {port}"),
+            format!("bluetooth listener: {}", bluetooth.is_available()),
+        ];
+        if let Some(error) = bluetooth.last_error() {
+            lines.push(format!("bluetooth error: {error}"));
+        }
+        #[cfg(windows)]
+        {
+            match tele_dock_core::windows_bluetooth::bluetooth_radio() {
+                Some((name, address)) => lines.push(format!("bluetooth radio: {name} {address}")),
+                None => lines.push("bluetooth radio: none found".into()),
+            }
+            let devices = tele_dock_core::windows_bluetooth::list_bluetooth_devices(false);
+            lines.push(format!("bluetooth devices known: {}", devices.len()));
+            for device in devices {
+                lines.push(format!(
+                    "  {} {} connected={} paired={}",
+                    device.name, device.address, device.connected, device.authenticated
+                ));
+            }
+        }
+        match &adb {
+            Some(adb) => {
+                lines.push(format!("adb: {}", adb.display()));
+                match tele_dock_core::adb::list_devices(adb) {
+                    Ok(devices) => {
+                        lines.push(format!("usb devices: {}", devices.len()));
+                        for device in devices {
+                            lines.push(format!(
+                                "  {} {} {}",
+                                device.label, device.serial, device.state
+                            ));
+                        }
+                    }
+                    Err(error) => lines.push(format!("adb devices error: {error}")),
+                }
+            }
+            None => lines.push("adb: not found".into()),
+        }
+        lines.join("\n")
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Retry the Bluetooth listener (tab opened / Bluetooth turned on).
@@ -396,8 +626,21 @@ fn pc_name() -> String {
 /// other 13 languages fall back to English ).
 fn tray_label(lang: Language, key: &str) -> String {
     let raw = match lang {
+        Language::En => include_str!("../../src/i18n/en.json"),
         Language::Bn => include_str!("../../src/i18n/bn.json"),
-        _ => include_str!("../../src/i18n/en.json"),
+        Language::Hi => include_str!("../../src/i18n/hi.json"),
+        Language::Ur => include_str!("../../src/i18n/ur.json"),
+        Language::Ar => include_str!("../../src/i18n/ar.json"),
+        Language::Es => include_str!("../../src/i18n/es.json"),
+        Language::Fr => include_str!("../../src/i18n/fr.json"),
+        Language::De => include_str!("../../src/i18n/de.json"),
+        Language::Pt => include_str!("../../src/i18n/pt.json"),
+        Language::Ru => include_str!("../../src/i18n/ru.json"),
+        Language::Zh => include_str!("../../src/i18n/zh.json"),
+        Language::Ja => include_str!("../../src/i18n/ja.json"),
+        Language::Ko => include_str!("../../src/i18n/ko.json"),
+        Language::Id => include_str!("../../src/i18n/id.json"),
+        Language::Tr => include_str!("../../src/i18n/tr.json"),
     };
     serde_json::from_str::<serde_json::Value>(raw)
         .ok()
@@ -469,9 +712,9 @@ fn is_release_url(url: &str) -> bool {
         return false;
     };
     !rest.is_empty()
-        && rest.chars().all(|c| {
-            c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~' | '/' | '+')
-        })
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~' | '/' | '+'))
 }
 
 /// Open a Tele Dock release page in the user's browser (update banner
@@ -511,8 +754,7 @@ async fn install_update(app: tauri::AppHandle) -> Result<bool, String> {
     }
     let result = async {
         let updater = app.updater().map_err(|e| e.to_string())?;
-        let Some(update) = updater.check().await.map_err(|e| e.to_string())?
-        else {
+        let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
             return Ok(false);
         };
         startup_log(&format!(
@@ -528,12 +770,10 @@ async fn install_update(app: tauri::AppHandle) -> Result<bool, String> {
                     downloaded += chunk_length as u64;
                     if let Some(total) = content_length {
                         if total > 0 {
-                            let percent =
-                                (downloaded.saturating_mul(100) / total).min(100);
+                            let percent = (downloaded.saturating_mul(100) / total).min(100);
                             if percent != last_percent {
                                 last_percent = percent;
-                                let _ = progress_app
-                                    .emit("update-progress", percent);
+                                let _ = progress_app.emit("update-progress", percent);
                             }
                         }
                     }
@@ -581,7 +821,9 @@ mod release_url_tests {
         assert!(!is_release_url(
             "https://github.com/heyysam1/teledock/issues/1"
         ));
-        assert!(!is_release_url("http://github.com/heyysam1/teledock/releases/latest"));
+        assert!(!is_release_url(
+            "http://github.com/heyysam1/teledock/releases/latest"
+        ));
     }
 
     #[test]
@@ -656,6 +898,26 @@ fn refresh_connection_ui(app: &tauri::AppHandle, server: &DesktopServer) {
         };
         if let Some(item) = state.tray_keyboard.lock().unwrap().as_ref() {
             let _ = item.set_text(keyboard_label);
+        }
+        // Static rows relabel too, so a language change reaches the tray
+        // without a restart.
+        let waiting = tray_label(lang, "feature_waiting");
+        for (slot, text) in [
+            (
+                &state.tray_microphone,
+                format!("{} — {}", tray_label(lang, "feature_microphone"), waiting),
+            ),
+            (
+                &state.tray_webcam,
+                format!("{} — {}", tray_label(lang, "feature_webcam"), waiting),
+            ),
+            (&state.tray_open, tray_label(lang, "tray_open")),
+            (&state.tray_settings, tray_label(lang, "tray_settings")),
+            (&state.tray_quit, tray_label(lang, "tray_quit")),
+        ] {
+            if let Some(item) = slot.lock().unwrap().as_ref() {
+                let _ = item.set_text(text);
+            }
         }
     }
     let _ = app.emit("connection-changed", connected);
@@ -951,7 +1213,8 @@ fn attempt_bluetooth_listener(
             }
             Err(e) => {
                 eprintln!("bluetooth listener unavailable: {e}");
-                bluetooth.mark_failed();
+                startup_log(&format!("bluetooth listener unavailable: {e}"));
+                bluetooth.mark_failed_with(e.to_string());
                 emit_transport_changed(&app, &hub, &keyboard, &bluetooth);
                 return;
             }
@@ -1201,6 +1464,11 @@ pub fn run() {
                 pending_confirms: pending_confirms.clone(),
                 tray_status: Mutex::new(None),
                 tray_keyboard: Mutex::new(None),
+                tray_microphone: Mutex::new(None),
+                tray_webcam: Mutex::new(None),
+                tray_open: Mutex::new(None),
+                tray_settings: Mutex::new(None),
+                tray_quit: Mutex::new(None),
                 hub: hub.clone(),
                 queue: queue.clone(),
                 writers: writers.clone(),
@@ -1333,6 +1601,11 @@ pub fn run() {
             if let Some(state) = app.try_state::<AppState>() {
                 *state.tray_status.lock().unwrap() = Some(status.clone());
                 *state.tray_keyboard.lock().unwrap() = Some(keyboard.clone());
+                *state.tray_microphone.lock().unwrap() = Some(microphone.clone());
+                *state.tray_webcam.lock().unwrap() = Some(webcam.clone());
+                *state.tray_open.lock().unwrap() = Some(open.clone());
+                *state.tray_settings.lock().unwrap() = Some(settings_item.clone());
+                *state.tray_quit.lock().unwrap() = Some(quit.clone());
             }
             let menu = Menu::with_items(
                 app,
@@ -1426,6 +1699,11 @@ pub fn run() {
             set_keyboard_text,
             get_transport_info,
             retry_bluetooth,
+            get_bluetooth_info,
+            get_usb_info,
+            start_usb,
+            stop_usb,
+            get_diagnostics,
             frontend_log,
             frontend_ready,
             open_release_page,

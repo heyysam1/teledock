@@ -4,7 +4,8 @@
 
 use crate::error::{CoreError, Result};
 use crate::transport::{
-    bluetooth_bind_spec, bluetooth_connect_spec, valid_rfcomm_channel, TransportStream,
+    bluetooth_bind_spec, bluetooth_connect_spec, bluetooth_sdp_addr_spec, merge_bluetooth_devices,
+    valid_rfcomm_channel, BluetoothDeviceInfo, TransportStream,
 };
 use std::ffi::c_void;
 use std::io::{self, Read, Write};
@@ -256,6 +257,10 @@ impl TransportStream for BluetoothStream {
 pub struct BluetoothListener {
     socket: usize,
     channel: u32,
+    /// The bound local address exactly as getsockname returned it (radio
+    /// address + assigned channel). SDP registration must use this
+    /// verbatim; see transport::bluetooth_sdp_addr_spec.
+    bound_addr: SockaddrBth,
     registered: bool,
 }
 
@@ -290,14 +295,17 @@ impl BluetoothListener {
             unsafe { closesocket(socket) };
             return Err(e);
         }
-        // Learn the assigned channel for the SDP record.
+        // Learn the assigned channel and the radio address for the SDP
+        // record. A failed getsockname is fatal: without the real bound
+        // address there is nothing valid to register.
         let mut bound = addr;
         let mut bound_len = len;
-        let channel = if unsafe { getsockname(socket, &mut bound, &mut bound_len) } == 0 {
-            bound.port
-        } else {
-            0
-        };
+        if unsafe { getsockname(socket, &mut bound, &mut bound_len) } == SOCKET_ERROR {
+            let e = last_error("bluetooth getsockname");
+            unsafe { closesocket(socket) };
+            return Err(e);
+        }
+        let channel = bound.port;
         if !valid_rfcomm_channel(channel) {
             unsafe { closesocket(socket) };
             return Err(CoreError::Io(io::Error::new(
@@ -308,6 +316,7 @@ impl BluetoothListener {
         let mut listener = Self {
             socket,
             channel,
+            bound_addr: bound,
             registered: false,
         };
         listener.register_sdp()?;
@@ -357,11 +366,16 @@ impl BluetoothListener {
     }
 
     fn register_sdp(&mut self) -> Result<()> {
+        let spec = bluetooth_sdp_addr_spec(self.bound_addr.bt_addr, self.channel);
         let mut addr = SockaddrBth {
             address_family: AF_BTH as u16,
-            bt_addr: 0,
-            service_class_id: SPP_GUID,
-            port: self.channel,
+            bt_addr: spec.bt_addr,
+            service_class_id: if spec.service_class_id_is_null {
+                GUID_NULL
+            } else {
+                SPP_GUID
+            },
+            port: spec.port,
         };
         let mut cs_addr = CsAddrInfo {
             local_addr: SocketAddress {
@@ -393,11 +407,17 @@ impl BluetoothListener {
         if !self.registered {
             return;
         }
+        // Delete must present the same address that was registered.
+        let spec = bluetooth_sdp_addr_spec(self.bound_addr.bt_addr, self.channel);
         let mut addr = SockaddrBth {
             address_family: AF_BTH as u16,
-            bt_addr: 0,
-            service_class_id: SPP_GUID,
-            port: self.channel,
+            bt_addr: spec.bt_addr,
+            service_class_id: if spec.service_class_id_is_null {
+                GUID_NULL
+            } else {
+                SPP_GUID
+            },
+            port: spec.port,
         };
         let mut cs_addr = CsAddrInfo {
             local_addr: SocketAddress {
@@ -475,4 +495,221 @@ pub fn connect_bluetooth(bt_addr: u64, channel: u32) -> Result<BluetoothStream> 
         return Err(e);
     }
     Ok(BluetoothStream::new(socket))
+}
+
+// Radio + device enumeration (BluetoothAPIs.dll). This is what lets the
+// desktop Bluetooth tab show the devices Windows knows about instead of
+// only claiming availability, and lets it tell "no radio" apart from
+// "listener failed".
+
+const BLUETOOTH_MAX_NAME_SIZE: usize = 248;
+
+#[repr(C)]
+struct BluetoothFindRadioParams {
+    size: u32,
+}
+
+#[repr(C)]
+struct BluetoothRadioInfo {
+    size: u32,
+    address: u64,
+    name: [u16; BLUETOOTH_MAX_NAME_SIZE],
+    class_of_device: u32,
+    lmp_subversion: u16,
+    manufacturer: u16,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SystemTime {
+    year: u16,
+    month: u16,
+    day_of_week: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    milliseconds: u16,
+}
+
+#[repr(C)]
+struct BluetoothDeviceInfoRaw {
+    size: u32,
+    address: u64,
+    class_of_device: u32,
+    connected: i32,
+    remembered: i32,
+    authenticated: i32,
+    last_seen: SystemTime,
+    last_used: SystemTime,
+    name: [u16; BLUETOOTH_MAX_NAME_SIZE],
+}
+
+#[repr(C)]
+struct BluetoothDeviceSearchParams {
+    size: u32,
+    return_authenticated: i32,
+    return_remembered: i32,
+    return_unknown: i32,
+    return_connected: i32,
+    issue_inquiry: i32,
+    timeout_multiplier: u8,
+    radio: *mut c_void,
+}
+
+// Layout guards: a wrong struct size makes every enumeration call fail
+// silently, which is exactly the class of bug this file already had.
+const _: () = assert!(std::mem::size_of::<SockaddrBth>() == 40);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<WsaQuerySetW>() == 120);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<BluetoothDeviceInfoRaw>() == 560);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<BluetoothDeviceSearchParams>() == 40);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<BluetoothRadioInfo>() == 520);
+
+#[link(name = "BluetoothAPIs")]
+extern "system" {
+    fn BluetoothFindFirstRadio(
+        params: *const BluetoothFindRadioParams,
+        radio: *mut *mut c_void,
+    ) -> *mut c_void;
+    fn BluetoothFindRadioClose(find: *mut c_void) -> i32;
+    fn BluetoothGetRadioInfo(radio: *mut c_void, info: *mut BluetoothRadioInfo) -> u32;
+    fn BluetoothFindFirstDevice(
+        params: *const BluetoothDeviceSearchParams,
+        device: *mut BluetoothDeviceInfoRaw,
+    ) -> *mut c_void;
+    fn BluetoothFindNextDevice(find: *mut c_void, device: *mut BluetoothDeviceInfoRaw) -> i32;
+    fn BluetoothFindDeviceClose(find: *mut c_void) -> i32;
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetLastError() -> u32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+fn wide_name(name: &[u16]) -> String {
+    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    String::from_utf16_lossy(&name[..end]).trim().to_string()
+}
+
+fn format_bt_address(address: u64) -> String {
+    let b = address.to_be_bytes();
+    format!(
+        "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
+        b[2], b[3], b[4], b[5], b[6], b[7]
+    )
+}
+
+/// The local radio, when Windows has one: (name, address). None means no
+/// Bluetooth radio is present/enabled at the OS level, which the UI must
+/// say instead of the generic "not available".
+pub fn bluetooth_radio() -> Option<(String, String)> {
+    let params = BluetoothFindRadioParams {
+        size: std::mem::size_of::<BluetoothFindRadioParams>() as u32,
+    };
+    let mut radio: *mut c_void = std::ptr::null_mut();
+    let find = unsafe { BluetoothFindFirstRadio(&params, &mut radio) };
+    if find.is_null() || radio.is_null() {
+        return None;
+    }
+    let mut info = BluetoothRadioInfo {
+        size: std::mem::size_of::<BluetoothRadioInfo>() as u32,
+        address: 0,
+        name: [0; BLUETOOTH_MAX_NAME_SIZE],
+        class_of_device: 0,
+        lmp_subversion: 0,
+        manufacturer: 0,
+    };
+    let rc = unsafe { BluetoothGetRadioInfo(radio, &mut info) };
+    unsafe {
+        CloseHandle(radio);
+        BluetoothFindRadioClose(find);
+    }
+    if rc != 0 {
+        // A radio exists even if its info call failed; presence is the
+        // fact the UI needs.
+        return Some((String::new(), String::new()));
+    }
+    Some((wide_name(&info.name), format_bt_address(info.address)))
+}
+
+/// Devices Windows knows: authenticated, remembered and connected ones
+/// always; with `inquiry`, also a live discovery scan (about
+/// `timeout_multiplier * 1.28s`, here ~5s) for nearby discoverable
+/// devices. Blocking; callers run it off the UI thread.
+pub fn list_bluetooth_devices(inquiry: bool) -> Vec<BluetoothDeviceInfo> {
+    let params = BluetoothDeviceSearchParams {
+        size: std::mem::size_of::<BluetoothDeviceSearchParams>() as u32,
+        return_authenticated: 1,
+        return_remembered: 1,
+        return_unknown: if inquiry { 1 } else { 0 },
+        return_connected: 1,
+        issue_inquiry: if inquiry { 1 } else { 0 },
+        // Ignored without inquiry; 4 * 1.28s is long enough for a phone
+        // in discoverable mode without making the tab feel stuck.
+        timeout_multiplier: 4,
+        radio: std::ptr::null_mut(),
+    };
+    let blank = || BluetoothDeviceInfoRaw {
+        size: std::mem::size_of::<BluetoothDeviceInfoRaw>() as u32,
+        address: 0,
+        class_of_device: 0,
+        connected: 0,
+        remembered: 0,
+        authenticated: 0,
+        last_seen: SystemTime {
+            year: 0,
+            month: 0,
+            day_of_week: 0,
+            day: 0,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            milliseconds: 0,
+        },
+        last_used: SystemTime {
+            year: 0,
+            month: 0,
+            day_of_week: 0,
+            day: 0,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            milliseconds: 0,
+        },
+        name: [0; BLUETOOTH_MAX_NAME_SIZE],
+    };
+    let mut devices = Vec::new();
+    let mut raw = blank();
+    let find = unsafe { BluetoothFindFirstDevice(&params, &mut raw) };
+    if find.is_null() {
+        // ERROR_NO_MORE_ITEMS (259) is the normal "none known" answer.
+        let _ = unsafe { GetLastError() };
+        return devices;
+    }
+    loop {
+        let address = format_bt_address(raw.address);
+        let name = wide_name(&raw.name);
+        devices.push(BluetoothDeviceInfo {
+            name: if name.is_empty() {
+                address.clone()
+            } else {
+                name
+            },
+            address,
+            connected: raw.connected != 0,
+            authenticated: raw.authenticated != 0,
+            remembered: raw.remembered != 0,
+        });
+        raw = blank();
+        if unsafe { BluetoothFindNextDevice(find, &mut raw) } == 0 {
+            break;
+        }
+    }
+    unsafe { BluetoothFindDeviceClose(find) };
+    merge_bluetooth_devices(devices)
 }

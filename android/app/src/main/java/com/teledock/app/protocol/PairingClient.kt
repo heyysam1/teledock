@@ -18,6 +18,12 @@ import java.util.concurrent.atomic.AtomicLong
 const val DEFAULT_PORT = 47110
 
 /**
+ * USB dial target: the phone's own loopback, forwarded to the PC by the
+ * desktop's `adb reverse`. The user types no IP address for USB.
+ */
+const val USB_LOOPBACK_HOST = "127.0.0.1"
+
+/**
  * How long the user gets to compare fingerprints on the XX path before
  * message 3 must be sent.
  */
@@ -116,10 +122,14 @@ class PairingClient {
         payload: PairingPayload,
         identity: PhoneIdentity,
         phoneName: String,
-        selectedTransport: Transport? = null
+        selectedTransport: Transport? = null,
+        // USB: dial loopback (adb reverse) while the QR's LAN address is
+        // still what gets stored for later Wi-Fi reconnects.
+        dialHost: String? = null
     ): Result = withContext(Dispatchers.IO) {
         runCatching {
-            val (socket, input, output) = connect(payload.host, payload.port)
+            val dial = dialHost ?: payload.host
+            val (socket, input, output) = connect(dial, payload.port)
             val session = NoiseSession.initiatorIk(
                 NoiseKeys.decodeB64(identity.privateKeyB64),
                 payload.pcPublicKey()
@@ -129,7 +139,7 @@ class PairingClient {
                 session.readMessage(Framing.read(input) ?: error("connection closed"))
                 check(session.isComplete) { "handshake incomplete" }
                 val transport = TransportClassify.classifyTcp(
-                    payload.host, selectedTransport
+                    dial, selectedTransport
                 )
                 val live = LiveSession(socket, input, output, session, transport)
                 val result = authenticate(
@@ -138,7 +148,7 @@ class PairingClient {
                         token = payload.token,
                         phoneName = phoneName,
                         phoneId = identity.id,
-                        transport = TransportClassify.claimFor(selectedTransport, payload.host)
+                        transport = TransportClassify.claimFor(selectedTransport, dial)
                     )
                 )
                 if (!result.ok) {
@@ -178,10 +188,14 @@ class PairingClient {
         identity: PhoneIdentity,
         phoneName: String,
         confirmFingerprint: suspend (pcShort: String, phoneShort: String, deadlineMs: Long) -> Boolean,
-        selectedTransport: Transport? = null
+        selectedTransport: Transport? = null,
+        // USB: host stays empty (no IP typed) and the dial goes to
+        // loopback; no LAN address is stored from a USB pairing.
+        dialHost: String? = null
     ): Result = withContext(Dispatchers.IO) {
         runCatching {
-            val (socket, input, output) = connect(host, port)
+            val dial = dialHost ?: host
+            val (socket, input, output) = connect(dial, port)
             val session = NoiseSession.initiatorXx(NoiseKeys.decodeB64(identity.privateKeyB64))
             try {
                 Framing.write(output, byteArrayOf(PATTERN_XX) + session.writeMessage())
@@ -203,7 +217,7 @@ class PairingClient {
                 }
                 Framing.write(output, session.writeMessage())
                 check(session.isComplete) { "handshake incomplete" }
-                val transport = TransportClassify.classifyTcp(host, selectedTransport)
+                val transport = TransportClassify.classifyTcp(dial, selectedTransport)
                 val live = LiveSession(socket, input, output, session, transport)
                 val result = authenticate(
                     live,
@@ -211,7 +225,7 @@ class PairingClient {
                         code = code,
                         phoneName = phoneName,
                         phoneId = identity.id,
-                        transport = TransportClassify.claimFor(selectedTransport, host)
+                        transport = TransportClassify.claimFor(selectedTransport, dial)
                     )
                 )
                 if (!result.ok) {
@@ -226,7 +240,7 @@ class PairingClient {
                             pairedAt = System.currentTimeMillis(),
                             lastConnectedAt = System.currentTimeMillis(),
                             lastConnection = transport,
-                            host = host,
+                            host = host.takeIf { it.isNotEmpty() },
                             port = port
                         ),
                         live
@@ -248,9 +262,13 @@ class PairingClient {
         pc: PairedPc,
         identity: PhoneIdentity,
         phoneName: String,
-        selectedTransport: Transport? = null
+        selectedTransport: Transport? = null,
+        // USB reconnect dials loopback and needs no stored address at
+        // all; the paired key is still verified by Noise IK.
+        dialHost: String? = null
     ): Result = withContext(Dispatchers.IO) {
-        val host = pc.host ?: return@withContext Result.Failure("no PC address stored")
+        val host = dialHost ?: pc.host
+            ?: return@withContext Result.Failure("no PC address stored")
         val port = pc.port ?: DEFAULT_PORT
         runCatching {
             val (socket, input, output) = connect(host, port)
@@ -285,7 +303,11 @@ class PairingClient {
                             name = result.pcName.ifEmpty { pc.name },
                             lastConnectedAt = System.currentTimeMillis(),
                             lastConnection = transport,
-                            host = host,
+                            // A loopback dial must not overwrite the
+                            // stored LAN address.
+                            host = pc.host ?: host.takeIf {
+                                !TransportClassify.isLoopbackIp(it)
+                            },
                             port = port
                         ),
                         live

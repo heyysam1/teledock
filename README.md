@@ -16,14 +16,15 @@ needed.
 
 - **Keyboard, Live mode** — text is mirrored to the PC as you type,
   including corrections, autocorrect and voice replacements. Edits
-  are computed per grapheme cluster, so Bengali conjuncts, vowel
-  signs, ZWJ/ZWNJ sequences and emoji are treated as single units.
+  are computed per code point (an emoji sequence counts as one unit),
+  matching what one Backspace press deletes in the target app, so
+  Bengali conjuncts and vowel signs never duplicate while typing.
 - **Keyboard, Compose mode** — write the whole text on the phone,
   then send it with one tap.
 - **Direct keys** — Backspace, Enter and Tab buttons on the phone;
   the newline behaviour (Enter vs Shift+Enter) and an optional
   clipboard-paste path for long text are settings.
-- **Three connection paths** — Wi-Fi, USB tethering, and Bluetooth
+- **Three connection paths** — Wi-Fi, USB (adb reverse), and Bluetooth
   Classic (RFCOMM). The same encrypted protocol runs over all three.
 - **Pairing** — scan the QR code shown on the PC, or enter the
   6-digit code and confirm the matching fingerprint on both screens.
@@ -36,9 +37,8 @@ needed.
   confirmation on the PC.
 - **Settings sync** — keyboard mode, language and connection
   preferences stay in step between phone and PC; theme is per-device and
-  never syncs. English and Bengali
-  are fully translated; 13 more languages are declared and currently
-  fall back to English (Arabic and Urdu already get RTL layout).
+  never syncs. All 15 UI languages are fully translated on both
+  platforms (Arabic and Urdu render RTL).
 - **Desktop app** — a small Tauri window with Home, Keyboard, Drop,
   Pairing, Devices and Settings screens, plus a system tray menu.
   The Keyboard screen mirrors the live text and shows the measured
@@ -161,10 +161,13 @@ phone.
 4. Open **Keyboard** on the phone and type. In Live mode the text
    lands in whichever PC app has focus.
 
-For USB, connect the cable, turn on USB tethering on the phone, and
-use the USB tab on both sides. For Bluetooth, pair the phone and PC
-in the system Bluetooth settings first, then choose the PC in the
-phone app's Bluetooth section and enter the code from the desktop.
+For USB, connect the cable, turn on USB debugging on the phone, then
+press **Start** next to your phone in the desktop USB tab and tap
+**Connect over USB** on the phone. No IP address is typed; the QR/code
+above is only for the first pairing. For Bluetooth, open the Bluetooth
+section on the phone, choose your PC from the device list (Search finds
+nearby PCs that are not paired yet), and enter the code from the
+desktop. The desktop Bluetooth tab lists the devices Windows knows.
 
 Note: Windows does not let any app type into a window that runs as
 administrator. Tele Dock detects this and says so on both screens
@@ -185,7 +188,7 @@ instead of silently dropping text.
 
 ```sh
 cd core && cargo test                 # Rust core
-node --test tests/desktop-ui.test.mjs tests/android-manifest.test.mjs
+node --test tests/desktop-ui.test.mjs tests/android-manifest.test.mjs tests/i18n.test.mjs
 cd android && ./gradlew testDebugUnitTest
 ```
 

@@ -239,6 +239,14 @@ pub struct Settings {
     pub active_mic_preset_id: String, // desktop EQ
     #[serde(default = "default_preset")]
     pub active_speaker_preset_id: String, // desktop EQ
+    /// Advanced (desktop): show connection diagnostics (Bluetooth radio /
+    /// listener state and error, adb path and devices). Device-only.
+    #[serde(default)]
+    pub debug_mode: bool,
+    /// Advanced (desktop): explicit adb executable path. Empty = bundled
+    /// adb first, then the user's platform-tools, then PATH.
+    #[serde(default)]
+    pub adb_path: String,
     // Sync metadata
     pub updated_at: i64,
     /// Last shared-field change; None in old files (falls back to
@@ -272,6 +280,8 @@ impl Default for Settings {
             keyboard_per_app_enabled: false,
             active_mic_preset_id: default_preset(),
             active_speaker_preset_id: default_preset(),
+            debug_mode: false,
+            adb_path: String::new(),
             updated_at: 0,
             shared_updated_at: None,
             updated_by: UpdatedBy::Desktop,
@@ -328,6 +338,7 @@ impl Settings {
             }
         }
         self.microphone.gain_db = self.microphone.gain_db.clamp(-12.0, 24.0);
+        self.adb_path = self.adb_path.trim().chars().take(512).collect();
         if !matches!(self.webcam.fps, 25 | 30 | 60) {
             self.webcam.fps = 30;
         }
@@ -367,6 +378,8 @@ impl Settings {
             merged.keyboard_per_app_enabled = self.keyboard_per_app_enabled;
             merged.active_mic_preset_id = self.active_mic_preset_id.clone();
             merged.active_speaker_preset_id = self.active_speaker_preset_id.clone();
+            merged.debug_mode = self.debug_mode;
+            merged.adb_path = self.adb_path.clone();
             // Preserve unknown fields from both sides; remote wins per key.
             let mut extra = self.extra.clone();
             for (k, v) in &remote.extra {
@@ -509,6 +522,35 @@ mod tests {
         local.merge_remote(&remote);
         let out = serde_json::to_value(&local).unwrap();
         assert_eq!(out["future_field"]["x"], 1);
+    }
+
+    #[test]
+    fn advanced_desktop_fields_are_device_only() {
+        // Debug mode and the adb path belong to this PC: a newer phone
+        // snapshot must never flip them, and they are not shared fields.
+        let mut local = Settings {
+            updated_at: 100,
+            debug_mode: true,
+            adb_path: "C:\\tools\\adb.exe".into(),
+            ..Default::default()
+        };
+        let remote = Settings {
+            updated_at: 200,
+            language: Language::Bn,
+            debug_mode: false,
+            adb_path: String::new(),
+            ..Default::default()
+        };
+        assert!(local.merge_remote(&remote));
+        assert!(local.debug_mode);
+        assert_eq!(local.adb_path, "C:\\tools\\adb.exe");
+        let mut changed = Settings::default();
+        changed.debug_mode = true;
+        assert!(changed.shared_fields_equal(&Settings::default()));
+        // Old settings files without the fields still load.
+        let old: Settings = serde_json::from_str(r#"{"schema_version":1,"updated_at":5}"#).unwrap();
+        assert!(!old.debug_mode);
+        assert!(old.adb_path.is_empty());
     }
 
     #[test]

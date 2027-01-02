@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_pair">Pasangkan</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="action_back">Kembali</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">Tidak terhubung</string>
+    <string name="home_connected_to">Terhubung ke %1$s</string>
+    <string name="home_connecting">Menghubungkan…</string>
+    <string name="home_pair_hint">Pasangkan dengan PC untuk mulai</string>
+    <string name="home_pair_button">Pasangkan dengan PC</string>
+    <string name="feature_keyboard">Keyboard</string>
+    <string name="feature_microphone">Mikrofon</string>
+    <string name="feature_webcam">Webcam</string>
+    <string name="feature_off">Mati</string>
+    <string name="feature_on">Hidup</string>
+    <string name="feature_unavailable">Tidak terhubung</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Pasangkan dengan PC Anda</string>
+    <string name="pair_scan_title">Pindai kode di PC Anda</string>
+    <string name="pair_scan_button">Pindai kode QR</string>
+    <string name="pair_camera_needed">Perlu izin kamera untuk memindai kode</string>
+    <string name="pair_camera_allow">Izinkan kamera</string>
+    <string name="pair_or_code">Atau masukkan kode 6 digit</string>
+    <string name="pair_code_hint">Kode 6 digit</string>
+    <string name="pair_connect">Hubungkan</string>
+    <string name="pair_connecting">Menghubungkan…</string>
+    <string name="pair_found_pc">%1$s ditemukan</string>
+    <string name="pair_confirm_fingerprint">Periksa kode ini cocok dengan PC Anda: %1$s</string>
+    <string name="pair_failed">Tidak bisa menghubungkan. Periksa kode dan coba lagi.</string>
+    <string name="pair_code_incomplete">Masukkan kode 6 digit secara lengkap</string>
+    <string name="pair_qr_invalid">Kode itu bukan kode pemasangan Tele Dock</string>
+    <string name="pair_usb_title">Hubungkan dengan kabel USB</string>
+    <string name="pair_usb_hint">Colokkan ponsel ke PC, lalu hubungkan</string>
+    <string name="pair_usb_button">Hubungkan via USB</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_my_pc">PC saya</string>
+    <string name="settings_no_pc">Belum ada PC terpasang</string>
+    <string name="settings_last_connected">Terakhir terhubung %1$s</string>
+    <string name="settings_permissions">Izin</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_notifications">Notifikasi</string>
+    <string name="permission_granted">Diizinkan</string>
+    <string name="permission_not_granted">Tidak diizinkan</string>
+    <string name="settings_connection_priority">Prioritas koneksi</string>
+    <string name="settings_move_up">Pindah ke atas</string>
+    <string name="settings_move_down">Pindah ke bawah</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_light">Terang</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_auto_reconnect">Sambung ulang otomatis</string>
+    <string name="settings_notifications">Notifikasi</string>
+    <string name="settings_haptic">Umpan balik haptik</string>
+    <string name="settings_about">Tentang</string>
+    <string name="settings_version">Versi %1$s</string>
+    <string name="settings_check_updates">Periksa pembaruan</string>
+    <string name="settings_checking_updates">Memeriksa…</string>
+    <string name="settings_up_to_date">Anda sudah memakai versi terbaru</string>
+    <string name="settings_update_failed">Tidak bisa memeriksa. Coba lagi nanti.</string>
+    <string name="update_available">Tele Dock %1$s tersedia</string>
+    <string name="update_download">Unduh</string>
+    <string name="update_dismiss">Abaikan</string>
+    <string name="update_downloading">Mengunduh pembaruan… %1$d%%</string>
+    <string name="update_downloading_indeterminate">Mengunduh pembaruan…</string>
+    <string name="update_retry">Coba unduh lagi</string>
+    <string name="update_install_failed">Tidak bisa mengunduh pembaruan. Ketuk Unduh untuk mencoba lagi.</string>
+    <string name="update_allow_install">Izinkan Tele Dock memasang pembaruan, lalu ketuk Unduh lagi.</string>
+    <string name="settings_reset">Atur ulang pengaturan</string>
+    <string name="settings_reset_confirm_title">Atur ulang pengaturan?</string>
+    <string name="settings_reset_confirm_body">Pengaturan kembali ke awal. PC terpasang tetap terpasang.</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_reset">Atur ulang</string>
+    <string name="pair_pc_ip">Alamat IP PC</string>
+    <string name="pair_pc_ip_hint">Ditampilkan di PC di bawah kode pemasangan</string>
+    <string name="pair_port">Port</string>
+    <string name="pair_usb_steps">1. Hubungkan ponsel ke PC dengan kabel USB\n2. Nyalakan debugging USB di pengaturan ponsel\n3. Di PC, buka tab USB dan tekan Mulai\n4. Ketuk Hubungkan via USB di bawah. Alamat IP tidak perlu; kode di atas hanya untuk pemasangan pertama</string>
+    <string name="pair_confirm_title">Periksa kedua layar</string>
+    <string name="pair_confirm_body">Kode PC: %1$s\nPonsel ini: %2$s\nLanjutkan hanya jika PC menampilkan kode yang sama.</string>
+    <string name="pair_confirm_yes">Cocok, hubungkan</string>
+    <string name="pair_confirm_expires">Permintaan ini kedaluwarsa dalam %1$d detik.</string>
+    <string name="home_reconnect">Sambung ulang</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">Langsung</string>
+    <string name="keyboard_mode_compose">Tulis dulu</string>
+    <string name="keyboard_send">Kirim</string>
+    <string name="keyboard_clear_all">Hapus semua</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">Pratinjau</string>
+    <string name="keyboard_close_preview">Tutup pratinjau</string>
+    <string name="keyboard_not_connected">Tidak terhubung</string>
+    <string name="keyboard_error_not_claimed">Keyboard belum terhubung</string>
+    <string name="keyboard_error_busy">Ponsel lain sedang memakai keyboard</string>
+    <string name="keyboard_error_off">Keyboard mati di PC</string>
+    <string name="keyboard_error_blocked_app">Keyboard tidak diizinkan di aplikasi ini</string>
+    <string name="keyboard_error_elevated">Jendela aktif berjalan sebagai administrator</string>
+    <string name="keyboard_error_inject_failed">Teks tidak bisa diketik di sana</string>
+    <string name="settings_keyboard">Keyboard</string>
+    <string name="settings_keyboard_mode">Mode</string>
+    <string name="settings_newline">Baris baru</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">Tempel teks panjang</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Hubungkan dengan Bluetooth</string>
+    <string name="pair_bluetooth_hint">Pilih PC Anda, lalu hubungkan</string>
+    <string name="pair_bluetooth_steps">1. Nyalakan Bluetooth di PC dan ponsel\n2. Pilih PC Anda di bawah, atau ketuk Cari untuk menemukannya\n3. Masukkan kode yang tampil di PC, lalu hubungkan</string>
+    <string name="pair_bluetooth_off">Bluetooth mati</string>
+    <string name="pair_bluetooth_none">Belum ada perangkat Bluetooth. Ketuk Cari, dan pastikan Bluetooth menyala di PC Anda.</string>
+    <string name="pair_bluetooth_permission">Perlu izin Bluetooth</string>
+    <string name="pair_usb_connect">Hubungkan via USB</string>
+    <string name="pair_bluetooth_search">Cari</string>
+    <string name="pair_bluetooth_searching">Mencari…</string>
+    <string name="pair_bluetooth_paired">Terpasang</string>
+    <string name="pair_bluetooth_nearby">Di dekat sini</string>
+    <string name="keyboard_service_channel">Sesi keyboard</string>
+    <string name="keyboard_service_title">Keyboard terhubung</string>
+    <string name="keyboard_service_text">Mengetik ke %1$s</string>
+    <string name="keyboard_resync">Kirim ulang</string>
+    <string name="keyboard_error_partial">Sebagian teks terketik. Periksa PC, lalu kirim ulang.</string>
+    <string name="keyboard_error_not_sent">Sebagian teks tidak terkirim</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">Belum ada apa-apa</string>
+    <string name="drop_empty_hint">Kirim pesan, foto, atau berkas ke PC Anda dan akan muncul di sini.</string>
+    <string name="drop_message_hint">Pesan</string>
+    <string name="drop_attach">Lampirkan</string>
+    <string name="drop_voice">Suara</string>
+    <string name="drop_send">Kirim</string>
+    <string name="drop_dictate">Dikte</string>
+    <string name="drop_voice_note">Catatan suara</string>
+    <string name="drop_share">Bagikan</string>
+    <string name="drop_save">Simpan</string>
+    <string name="drop_copy">Salin</string>
+    <string name="drop_download">Unduh</string>
+    <string name="drop_delete">Hapus</string>
+    <string name="drop_delete_title">Hapus item ini?</string>
+    <string name="drop_delete_for_me">Hapus untuk saya</string>
+    <string name="drop_delete_for_everyone">Hapus untuk semua orang</string>
+    <string name="drop_more">Opsi lainnya</string>
+    <string name="drop_close">Tutup</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">Dikte</string>
+    <string name="voice_stop">Berhenti</string>
+    <string name="voice_auto">Otomatis</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">Mendengarkan… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">Menuliskan…</string>
+    <string name="voice_download">Unduh paket suara (sekitar 75 MB, sekali saja)</string>
+    <string name="voice_downloading">Mengunduh %1$s… %2$d%%</string>
+    <string name="voice_download_failed">Unduhan gagal. Periksa koneksi dan coba lagi.</string>
+    <string name="voice_native_missing">Dikte suara belum ada di build ini</string>
+    <string name="voice_mic_needed">Perlu izin mikrofon untuk dikte</string>
+    <string name="voice_failed">Dikte berhenti. Coba lagi.</string>
+    <string name="voice_hint">Bicara, teks masuk ke kotak dan ke PC Anda. Berfungsi luring.</string>
+</resources>

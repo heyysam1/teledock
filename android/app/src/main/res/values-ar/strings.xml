@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_pair">اقتران</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="action_back">رجوع</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">غير متصل</string>
+    <string name="home_connected_to">متصل بـ %1$s</string>
+    <string name="home_connecting">جارٍ الاتصال…</string>
+    <string name="home_pair_hint">اقترن بكمبيوترك للبدء</string>
+    <string name="home_pair_button">اقتران بالكمبيوتر</string>
+    <string name="feature_keyboard">لوحة المفاتيح</string>
+    <string name="feature_microphone">الميكروفون</string>
+    <string name="feature_webcam">كاميرا الويب</string>
+    <string name="feature_off">إيقاف</string>
+    <string name="feature_on">تشغيل</string>
+    <string name="feature_unavailable">غير متصل</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">اقترن بكمبيوترك</string>
+    <string name="pair_scan_title">امسح الرمز على كمبيوترك</string>
+    <string name="pair_scan_button">مسح رمز QR</string>
+    <string name="pair_camera_needed">يلزم إذن الكاميرا لمسح الرمز</string>
+    <string name="pair_camera_allow">السماح بالكاميرا</string>
+    <string name="pair_or_code">أو أدخل الرمز من 6 أرقام</string>
+    <string name="pair_code_hint">رمز من 6 أرقام</string>
+    <string name="pair_connect">اتصال</string>
+    <string name="pair_connecting">جارٍ الاتصال…</string>
+    <string name="pair_found_pc">تم العثور على %1$s</string>
+    <string name="pair_confirm_fingerprint">تحقق من تطابق هذا الرمز مع كمبيوترك: %1$s</string>
+    <string name="pair_failed">تعذّر الاتصال. تحقق من الرمز وحاول مرة أخرى.</string>
+    <string name="pair_code_incomplete">أدخل الرمز كاملًا من 6 أرقام</string>
+    <string name="pair_qr_invalid">هذا الرمز ليس رمز اقتران Tele Dock</string>
+    <string name="pair_usb_title">الاتصال بكابل USB</string>
+    <string name="pair_usb_hint">صِل الهاتف بالكمبيوتر، ثم اتصل</string>
+    <string name="pair_usb_button">الاتصال عبر USB</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_my_pc">كمبيوتري</string>
+    <string name="settings_no_pc">لا يوجد كمبيوتر مقترن بعد</string>
+    <string name="settings_last_connected">آخر اتصال %1$s</string>
+    <string name="settings_permissions">الأذونات</string>
+    <string name="permission_camera">الكاميرا</string>
+    <string name="permission_notifications">الإشعارات</string>
+    <string name="permission_granted">مسموح</string>
+    <string name="permission_not_granted">غير مسموح</string>
+    <string name="settings_connection_priority">أولوية الاتصال</string>
+    <string name="settings_move_up">نقل لأعلى</string>
+    <string name="settings_move_down">نقل لأسفل</string>
+    <string name="settings_theme">المظهر</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_light">فاتح</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_auto_reconnect">إعادة الاتصال تلقائيًا</string>
+    <string name="settings_notifications">الإشعارات</string>
+    <string name="settings_haptic">الاهتزاز اللمسي</string>
+    <string name="settings_about">حول</string>
+    <string name="settings_version">الإصدار %1$s</string>
+    <string name="settings_check_updates">التحقق من التحديثات</string>
+    <string name="settings_checking_updates">جارٍ التحقق…</string>
+    <string name="settings_up_to_date">إصدارك هو الأحدث</string>
+    <string name="settings_update_failed">تعذّر التحقق. حاول لاحقًا.</string>
+    <string name="update_available">Tele Dock %1$s متاح</string>
+    <string name="update_download">تنزيل</string>
+    <string name="update_dismiss">تجاهل</string>
+    <string name="update_downloading">جارٍ تنزيل التحديث… %1$d%%</string>
+    <string name="update_downloading_indeterminate">جارٍ تنزيل التحديث…</string>
+    <string name="update_retry">حاول التنزيل مرة أخرى</string>
+    <string name="update_install_failed">تعذّر تنزيل التحديث. اضغط تنزيل للمحاولة مرة أخرى.</string>
+    <string name="update_allow_install">اسمح لـ Tele Dock بتثبيت التحديثات، ثم اضغط تنزيل مرة أخرى.</string>
+    <string name="settings_reset">إعادة تعيين الإعدادات</string>
+    <string name="settings_reset_confirm_title">إعادة تعيين الإعدادات؟</string>
+    <string name="settings_reset_confirm_body">تعود الإعدادات إلى الافتراضية. يبقى كمبيوترك المقترن مقترنًا.</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_reset">إعادة تعيين</string>
+    <string name="pair_pc_ip">عنوان IP للكمبيوتر</string>
+    <string name="pair_pc_ip_hint">يظهر على كمبيوترك أسفل رمز الاقتران</string>
+    <string name="pair_port">المنفذ</string>
+    <string name="pair_usb_steps">1. صِل الهاتف بالكمبيوتر بكابل USB\n2. شغّل تصحيح USB في إعدادات الهاتف\n3. على الكمبيوتر، افتح تبويب USB واضغط بدء\n4. اضغط الاتصال عبر USB بالأسفل. لا حاجة لعنوان IP؛ الرمز أعلاه للاقتران الأول فقط</string>
+    <string name="pair_confirm_title">تحقق من الشاشتين</string>
+    <string name="pair_confirm_body">رمز الكمبيوتر: %1$s\nهذا الهاتف: %2$s\nتابع فقط إذا أظهر الكمبيوتر الرمزين نفسهما.</string>
+    <string name="pair_confirm_yes">متطابق، اتصل</string>
+    <string name="pair_confirm_expires">ينتهي هذا الطلب خلال %1$d ثانية.</string>
+    <string name="home_reconnect">إعادة الاتصال</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">مباشر</string>
+    <string name="keyboard_mode_compose">كتابة ثم إرسال</string>
+    <string name="keyboard_send">إرسال</string>
+    <string name="keyboard_clear_all">مسح الكل</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">معاينة</string>
+    <string name="keyboard_close_preview">إغلاق المعاينة</string>
+    <string name="keyboard_not_connected">غير متصل</string>
+    <string name="keyboard_error_not_claimed">لوحة المفاتيح غير متصلة بعد</string>
+    <string name="keyboard_error_busy">هاتف آخر يستخدم لوحة المفاتيح</string>
+    <string name="keyboard_error_off">لوحة المفاتيح متوقفة على الكمبيوتر</string>
+    <string name="keyboard_error_blocked_app">لوحة المفاتيح غير مسموحة في هذا التطبيق</string>
+    <string name="keyboard_error_elevated">النافذة المفتوحة تعمل كمسؤول</string>
+    <string name="keyboard_error_inject_failed">تعذّرت كتابة النص هناك</string>
+    <string name="settings_keyboard">لوحة المفاتيح</string>
+    <string name="settings_keyboard_mode">الوضع</string>
+    <string name="settings_newline">سطر جديد</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">لصق نص طويل</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">الاتصال عبر Bluetooth</string>
+    <string name="pair_bluetooth_hint">اختر كمبيوترك ثم اتصل</string>
+    <string name="pair_bluetooth_steps">1. شغّل Bluetooth على الكمبيوتر والهاتف\n2. اختر كمبيوترك بالأسفل، أو اضغط بحث للعثور عليه\n3. أدخل الرمز الظاهر على الكمبيوتر ثم اتصل</string>
+    <string name="pair_bluetooth_off">Bluetooth متوقف</string>
+    <string name="pair_bluetooth_none">لا توجد أجهزة Bluetooth بعد. اضغط بحث، وتأكد من تشغيل Bluetooth على الكمبيوتر.</string>
+    <string name="pair_bluetooth_permission">يلزم إذن Bluetooth</string>
+    <string name="pair_usb_connect">الاتصال عبر USB</string>
+    <string name="pair_bluetooth_search">بحث</string>
+    <string name="pair_bluetooth_searching">جارٍ البحث…</string>
+    <string name="pair_bluetooth_paired">مقترن</string>
+    <string name="pair_bluetooth_nearby">بالقرب</string>
+    <string name="keyboard_service_channel">جلسة لوحة المفاتيح</string>
+    <string name="keyboard_service_title">لوحة المفاتيح متصلة</string>
+    <string name="keyboard_service_text">الكتابة إلى %1$s</string>
+    <string name="keyboard_resync">إعادة إرسال</string>
+    <string name="keyboard_error_partial">كُتب جزء من النص. تحقق من الكمبيوتر ثم أعد الإرسال.</string>
+    <string name="keyboard_error_not_sent">لم يُرسل بعض النص</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">لا شيء هنا بعد</string>
+    <string name="drop_empty_hint">أرسل رسالة أو صورة أو ملفًا إلى كمبيوترك وسيظهر هنا.</string>
+    <string name="drop_message_hint">رسالة</string>
+    <string name="drop_attach">إرفاق</string>
+    <string name="drop_voice">صوت</string>
+    <string name="drop_send">إرسال</string>
+    <string name="drop_dictate">إملاء</string>
+    <string name="drop_voice_note">ملاحظة صوتية</string>
+    <string name="drop_share">مشاركة</string>
+    <string name="drop_save">حفظ</string>
+    <string name="drop_copy">نسخ</string>
+    <string name="drop_download">تنزيل</string>
+    <string name="drop_delete">حذف</string>
+    <string name="drop_delete_title">حذف هذا العنصر؟</string>
+    <string name="drop_delete_for_me">الحذف لديّ</string>
+    <string name="drop_delete_for_everyone">الحذف لدى الجميع</string>
+    <string name="drop_more">خيارات أخرى</string>
+    <string name="drop_close">إغلاق</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">إملاء</string>
+    <string name="voice_stop">إيقاف</string>
+    <string name="voice_auto">تلقائي</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">جارٍ الاستماع… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">جارٍ الكتابة…</string>
+    <string name="voice_download">تنزيل حزم الصوت (نحو 75 MB، مرة واحدة)</string>
+    <string name="voice_downloading">جارٍ تنزيل %1$s… %2$d%%</string>
+    <string name="voice_download_failed">فشل التنزيل. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="voice_native_missing">الإملاء الصوتي غير موجود في هذا الإصدار بعد</string>
+    <string name="voice_mic_needed">يلزم إذن الميكروفون للإملاء</string>
+    <string name="voice_failed">توقف الإملاء. حاول مرة أخرى.</string>
+    <string name="voice_hint">تحدث، وسيذهب النص إلى المربع وإلى كمبيوترك. يعمل دون اتصال.</string>
+</resources>

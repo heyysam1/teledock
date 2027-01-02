@@ -227,3 +227,36 @@ object UpdateCheck {
 
 /** In-app APK download/install state shown on the banner and in Settings. */
 enum class UpdateDownloadState { IDLE, DOWNLOADING, FAILED, NEEDS_PERMISSION }
+
+/** The one update status the banner and Settings both render. */
+enum class UpdateUiStatus {
+    NONE, CHECKING, DOWNLOADING, DOWNLOAD_FAILED, NEEDS_PERMISSION,
+    AVAILABLE, UP_TO_DATE, CHECK_FAILED
+}
+
+/**
+ * Collapse check + download state into the single status to show.
+ * A running download or check outranks any older result, so a tap
+ * always has visible feedback; a fresh UP_TO_DATE result outranks a
+ * stale download failure from an earlier release.
+ */
+fun updateUiStatus(
+    checking: Boolean,
+    result: UpdateCheck.Result?,
+    downloadState: UpdateDownloadState
+): UpdateUiStatus = when {
+    downloadState == UpdateDownloadState.DOWNLOADING ->
+        UpdateUiStatus.DOWNLOADING
+    checking -> UpdateUiStatus.CHECKING
+    result?.status == UpdateCheck.Status.UP_TO_DATE ->
+        UpdateUiStatus.UP_TO_DATE
+    downloadState == UpdateDownloadState.FAILED ->
+        UpdateUiStatus.DOWNLOAD_FAILED
+    downloadState == UpdateDownloadState.NEEDS_PERMISSION ->
+        UpdateUiStatus.NEEDS_PERMISSION
+    result?.status == UpdateCheck.Status.AVAILABLE ->
+        UpdateUiStatus.AVAILABLE
+    result?.status == UpdateCheck.Status.FAILED ->
+        UpdateUiStatus.CHECK_FAILED
+    else -> UpdateUiStatus.NONE
+}

@@ -4,10 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -283,8 +287,14 @@ fun TdConnectionPill(
 
 /**
  * Dismissible "new version" banner under the top of the screen. Never
- * modal, never forced: Download opens the GitHub release page, the
- * close button hides it for that version.
+ * modal, never forced: Download installs in-app, the close button
+ * hides it for that version.
+ *
+ * Column layout on purpose: the status text (long in the failed /
+ * permission states, longer still in Bangla or at large font sizes)
+ * gets the full width and wraps, and the button sits full-width
+ * below it. The old single Row squeezed the text between the button
+ * and the close icon until the banner broke apart.
  */
 @Composable
 fun UpdateBanner(
@@ -300,7 +310,11 @@ fun UpdateBanner(
         downloadState == com.teledock.app.data.UpdateDownloadState.DOWNLOADING
     val bannerText = when (downloadState) {
         com.teledock.app.data.UpdateDownloadState.DOWNLOADING ->
-            stringResource(R.string.update_downloading, progress ?: 0)
+            if (progress != null) {
+                stringResource(R.string.update_downloading, progress)
+            } else {
+                stringResource(R.string.update_downloading_indeterminate)
+            }
         com.teledock.app.data.UpdateDownloadState.FAILED ->
             stringResource(R.string.update_install_failed)
         com.teledock.app.data.UpdateDownloadState.NEEDS_PERMISSION ->
@@ -320,34 +334,104 @@ fun UpdateBanner(
         shape = RoundedCornerShape(TdShape.CardRadius),
         color = MaterialTheme.colorScheme.primaryContainer
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(
-                start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically
+                start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp
+            )
         ) {
-            Text(
-                text = bannerText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            TdPrimaryButton(
-                text = if (downloading) "${progress ?: 0}%"
-                else stringResource(R.string.update_download),
-                onClick = onDownload,
-                enabled = !downloading
-            )
-            if (!downloading) IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons
-                        .Filled.Close,
-                    contentDescription = stringResource(
-                        R.string.update_dismiss
-                    ),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = bannerText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
+                if (downloading) {
+                    // Same 48dp slot the close button takes, so the
+                    // banner height does not jump when a download
+                    // starts or ends.
+                    Spacer(Modifier.size(48.dp))
+                } else {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons
+                                .Icons.Filled.Close,
+                            contentDescription = stringResource(
+                                R.string.update_dismiss
+                            ),
+                            tint = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                }
             }
+            if (downloading) {
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            TdPrimaryButton(
+                text = when {
+                    downloading && progress != null -> "$progress%"
+                    downloading -> stringResource(
+                        R.string.update_downloading_indeterminate
+                    )
+                    downloadState ==
+                        com.teledock.app.data.UpdateDownloadState.IDLE ->
+                        stringResource(R.string.update_download)
+                    else -> stringResource(R.string.update_retry)
+                },
+                onClick = onDownload,
+                enabled = !downloading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            )
         }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(
+    widthDp = 320, showBackground = true
+)
+@Composable
+private fun UpdateBannerFailedPreview() {
+    com.teledock.app.ui.theme.TeleDockTheme(
+        themeMode = com.teledock.app.data.ThemeMode.DARK
+    ) {
+        UpdateBanner(
+            version = "0.1.4",
+            onDownload = {},
+            onDismiss = {},
+            downloadState =
+                com.teledock.app.data.UpdateDownloadState.FAILED
+        )
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(
+    widthDp = 320, showBackground = true
+)
+@Composable
+private fun UpdateBannerDownloadingPreview() {
+    com.teledock.app.ui.theme.TeleDockTheme(
+        themeMode = com.teledock.app.data.ThemeMode.DARK
+    ) {
+        UpdateBanner(
+            version = "0.1.4",
+            onDownload = {},
+            onDismiss = {},
+            downloadState =
+                com.teledock.app.data.UpdateDownloadState.DOWNLOADING,
+            progress = 42
+        )
     }
 }

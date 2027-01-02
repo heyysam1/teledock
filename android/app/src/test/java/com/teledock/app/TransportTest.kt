@@ -4,6 +4,8 @@ import com.teledock.app.data.Transport
 import com.teledock.app.protocol.Framing
 import com.teledock.app.protocol.PairingClient
 import kotlinx.coroutines.runBlocking
+import com.teledock.app.protocol.BluetoothDevices
+import com.teledock.app.protocol.BtDeviceEntry
 import com.teledock.app.protocol.TransportClassify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,6 +111,52 @@ class TransportTest {
         assertEquals("bluetooth", TransportClassify.claimFor(Transport.BLUETOOTH))
         assertNull(TransportClassify.claimFor(Transport.WIFI))
         assertNull(TransportClassify.claimFor(null))
+    }
+
+    @Test
+    fun usbOverAdbReverseLoopbackNeedsNoIp() {
+        // The phone dials its own loopback; adb reverse carries it to
+        // the PC. Loopback + explicit USB selection is USB with a claim,
+        // loopback alone is not.
+        assertTrue(TransportClassify.isLoopbackIp("127.0.0.1"))
+        assertTrue(TransportClassify.isLoopbackIp("localhost"))
+        assertFalse(TransportClassify.isLoopbackIp("192.168.1.5"))
+        assertFalse(TransportClassify.isLoopbackIp(null))
+        assertEquals(
+            Transport.USB,
+            TransportClassify.classifyTcp("127.0.0.1", Transport.USB)
+        )
+        assertEquals(
+            Transport.WIFI,
+            TransportClassify.classifyTcp("127.0.0.1", null)
+        )
+        assertEquals(
+            "usb",
+            TransportClassify.claimFor(Transport.USB, "127.0.0.1")
+        )
+    }
+
+    @Test
+    fun bluetoothListMergesBondedAndDiscovered() {
+        // Regression: only bonded devices were listed, so a PC never
+        // paired in Android Settings did not show up at all.
+        val merged = BluetoothDevices.merge(
+            bonded = listOf(
+                BtDeviceEntry("AA:BB:CC:DD:EE:01", "Headphones", true, false)
+            ),
+            discovered = listOf(
+                BtDeviceEntry("aa:bb:cc:dd:ee:01", "Headphones", true, true),
+                BtDeviceEntry("AA:BB:CC:DD:EE:02", "My PC", false, true),
+                BtDeviceEntry("AA:BB:CC:DD:EE:03", null, false, true)
+            )
+        )
+        assertEquals(3, merged.size)
+        // Bonded first, then nearby by name; duplicates merged.
+        assertEquals("Headphones", merged[0].displayName)
+        assertTrue(merged[0].bonded && merged[0].discovered)
+        assertEquals("AA:BB:CC:DD:EE:03", merged[1].displayName)
+        assertEquals("My PC", merged[2].displayName)
+        assertFalse(merged[2].bonded)
     }
 
     @Test

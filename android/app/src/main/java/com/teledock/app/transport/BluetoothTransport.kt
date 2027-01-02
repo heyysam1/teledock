@@ -38,7 +38,38 @@ object BluetoothTransport {
         runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: device.address
 
-    /** Open RFCOMM streams to the PC's Tele Dock service. */
+    fun isBonded(device: BluetoothDevice): Boolean =
+        runCatching { device.bondState == BluetoothDevice.BOND_BONDED }
+            .getOrDefault(false)
+
+    /**
+     * Start classic discovery for nearby discoverable devices. Results
+     * arrive as BluetoothDevice.ACTION_FOUND broadcasts; the caller owns
+     * the receiver and must cancelDiscovery when done. False when
+     * Bluetooth is off or discovery could not start.
+     */
+    @SuppressLint("MissingPermission")
+    fun startDiscovery(context: Context): Boolean {
+        val adapter = adapter(context) ?: return false
+        if (!adapter.isEnabled) return false
+        if (adapter.isDiscovering) adapter.cancelDiscovery()
+        return runCatching { adapter.startDiscovery() }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun cancelDiscovery(context: Context) {
+        runCatching { adapter(context)?.cancelDiscovery() }
+    }
+
+    fun isDiscovering(context: Context): Boolean =
+        runCatching { adapter(context)?.isDiscovering == true }
+            .getOrDefault(false)
+
+    /**
+     * Open RFCOMM streams to the PC's Tele Dock service. Connecting to a
+     * not-yet-bonded PC makes Android run its system pairing first; the
+     * Tele Dock code check still happens over the stream afterwards.
+     */
     @SuppressLint("MissingPermission")
     fun connect(
         device: BluetoothDevice,

@@ -15,9 +15,22 @@ captures/
 .cxx/
 *.iml
 
+# Signing material, never commit
+*.keystore
+*.jks
+*.key
+*.p12
+
 # OS / editor
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Bundled adb binaries are a packaging step (see
+# desktop/src-tauri/resources/adb/README.md), never committed
+desktop/src-tauri/resources/adb/adb.exe
+desktop/src-tauri/resources/adb/AdbWinApi.dll
+desktop/src-tauri/resources/adb/AdbWinUsbApi.dll
+desktop/src-tauri/resources/adb/NOTICE.txt

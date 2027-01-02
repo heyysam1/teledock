@@ -73,6 +73,8 @@
     <string name="update_download">Download</string>
     <string name="update_dismiss">Dismiss</string>
     <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_downloading_indeterminate">Downloading update…</string>
+    <string name="update_retry">Try download again</string>
     <string name="update_install_failed">Couldn\'t download the update. Tap Download to try again.</string>
     <string name="update_allow_install">Allow Tele Dock to install updates, then tap Download again.</string>
     <string name="settings_reset">Reset settings</string>
@@ -83,7 +85,7 @@
     <string name="pair_pc_ip">PC IP address</string>
     <string name="pair_pc_ip_hint">Shown on your PC under the pairing code</string>
     <string name="pair_port">Port</string>
-    <string name="pair_usb_steps">1. Connect the phone to your PC with a USB cable\n2. Turn on USB tethering in the phone settings\n3. Enter the code and the PC address above, then connect</string>
+    <string name="pair_usb_steps">1. Connect the phone to your PC with a USB cable\n2. Turn on USB debugging in the phone settings\n3. On your PC, open the USB tab and press Start\n4. Tap Connect over USB below. No IP address is needed; the code above is only for the first pairing</string>
     <string name="pair_confirm_title">Check both screens</string>
     <string name="pair_confirm_body">PC code: %1$s\nThis phone: %2$s\nContinue only if your PC shows the same codes.</string>
     <string name="pair_confirm_yes">Matches, connect</string>
@@ -117,11 +119,15 @@
     <!-- Bluetooth / USB -->
     <string name="pair_bluetooth_title">Connect with Bluetooth</string>
     <string name="pair_bluetooth_hint">Choose your PC, then connect</string>
-    <string name="pair_bluetooth_steps">1. Pair this phone with your PC in Bluetooth settings\n2. Choose your PC below\n3. Enter the code shown on your PC, then connect</string>
+    <string name="pair_bluetooth_steps">1. Turn on Bluetooth on your PC and phone\n2. Choose your PC below, or tap Search to find it\n3. Enter the code shown on your PC, then connect</string>
     <string name="pair_bluetooth_off">Bluetooth is off</string>
-    <string name="pair_bluetooth_none">No paired devices</string>
+    <string name="pair_bluetooth_none">No Bluetooth devices yet. Tap Search, and make sure Bluetooth is on on your PC.</string>
     <string name="pair_bluetooth_permission">Bluetooth access is needed</string>
     <string name="pair_usb_connect">Connect over USB</string>
+    <string name="pair_bluetooth_search">Search</string>
+    <string name="pair_bluetooth_searching">Searching…</string>
+    <string name="pair_bluetooth_paired">Paired</string>
+    <string name="pair_bluetooth_nearby">Nearby</string>
     <string name="keyboard_service_channel">Keyboard session</string>
     <string name="keyboard_service_title">Keyboard connected</string>
     <string name="keyboard_service_text">Typing to %1$s</string>

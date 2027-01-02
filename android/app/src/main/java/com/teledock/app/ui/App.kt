@@ -13,6 +13,17 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.core.os.LocaleListCompat
@@ -120,6 +132,16 @@ fun TeleDockApp(store: SettingsStore) {
     )
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        val stored = store.settings.first()
+        val current = AppCompatDelegate.getApplicationLocales()
+            .toLanguageTags().substringBefore('-')
+        if (current != stored.language.code) {
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(stored.language.code)
+            )
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val pairFailedMessage = stringResource(R.string.pair_failed)
     // Notification permission only when the keyboard session starts.
@@ -152,18 +174,27 @@ fun TeleDockApp(store: SettingsStore) {
     }
 
     fun checkForUpdates(manual: Boolean) {
-        if (updateChecking) return
+        if (updateChecking ||
+            updateDownloadState == UpdateDownloadState.DOWNLOADING
+        ) {
+            return
+        }
         scope.launch {
             updateChecking = true
-            val result = UpdateCheck.check(BuildConfig.VERSION_NAME)
-            updateChecking = false
-            updateResult = result
-            if (manual &&
-                result.status == UpdateCheck.Status.AVAILABLE &&
-                updateDismissedVersion == result.version
-            ) {
-                updateDismissedVersion = null
-                updatePrefs.edit().remove("dismissed_version").apply()
+            try {
+                val result = UpdateCheck.check(BuildConfig.VERSION_NAME)
+                updateResult = result
+                if (manual &&
+                    result.status == UpdateCheck.Status.AVAILABLE &&
+                    updateDismissedVersion == result.version
+                ) {
+                    updateDismissedVersion = null
+                    updatePrefs.edit().remove("dismissed_version").apply()
+                }
+            } finally {
+                // Always clear, or the check row stays dead forever
+                // after one failed/cancelled check.
+                updateChecking = false
             }
         }
     }
@@ -187,9 +218,15 @@ fun TeleDockApp(store: SettingsStore) {
      * nothing to install in-app, so fall back to the release page.
      */
     fun installUpdate() {
-        val update = updateResult ?: return
-        val version = update.version ?: return
         if (updateDownloadState == UpdateDownloadState.DOWNLOADING) return
+        val update = updateResult
+        val version = update?.version
+        if (update == null || version == null) {
+            // Stale UI with nothing to install: check again instead of
+            // swallowing the tap.
+            checkForUpdates(manual = true)
+            return
+        }
         val apkUrl = update.apkUrl
         if (apkUrl == null) {
             openUpdate()
@@ -197,24 +234,38 @@ fun TeleDockApp(store: SettingsStore) {
         }
         scope.launch {
             updateDownloadState = UpdateDownloadState.DOWNLOADING
-            updateDownloadProgress = 0
-            val apk = UpdateInstaller.download(
-                context, version, apkUrl, update.apkSha256
-            ) { percent -> updateDownloadProgress = percent }
-            updateDownloadState = if (apk == null) {
-                UpdateDownloadState.FAILED
-            } else {
-                when (UpdateInstaller.launchInstall(context, apk)) {
-                    UpdateInstaller.Launch.LAUNCHED ->
-                        UpdateDownloadState.IDLE
-                    UpdateInstaller.Launch.NEEDS_PERMISSION ->
-                        UpdateDownloadState.NEEDS_PERMISSION
-                    UpdateInstaller.Launch.FAILED ->
-                        UpdateDownloadState.FAILED
+            // Null until the server reports a length: indeterminate
+            // progress, not a stuck 0%.
+            updateDownloadProgress = null
+            try {
+                val apk = UpdateInstaller.download(
+                    context, version, apkUrl, update.apkSha256
+                ) { percent -> updateDownloadProgress = percent }
+                updateDownloadState = if (apk == null) {
+                    UpdateDownloadState.FAILED
+                } else {
+                    when (UpdateInstaller.launchInstall(context, apk)) {
+                        UpdateInstaller.Launch.LAUNCHED ->
+                            UpdateDownloadState.IDLE
+                        UpdateInstaller.Launch.NEEDS_PERMISSION ->
+                            UpdateDownloadState.NEEDS_PERMISSION
+                        UpdateInstaller.Launch.FAILED ->
+                            UpdateDownloadState.FAILED
+                    }
                 }
-            }
-            if (updateDownloadState != UpdateDownloadState.DOWNLOADING) {
-                updateDownloadProgress = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                updateDownloadState = UpdateDownloadState.IDLE
+                throw e
+            } catch (e: Exception) {
+                // A tap must end in a visible state, never a crash or
+                // a spinner that never clears.
+                updateDownloadState = UpdateDownloadState.FAILED
+            } finally {
+                if (updateDownloadState !=
+                    UpdateDownloadState.DOWNLOADING
+                ) {
+                    updateDownloadProgress = null
+                }
             }
         }
     }
@@ -696,7 +747,17 @@ fun TeleDockApp(store: SettingsStore) {
                         MessageType.SETTINGS_SYNC -> {
                             val remote = envelope.payloadAs<Settings>()
                             val local = store.settings.first()
-                            store.saveSettings(local.mergedWith(remote))
+                            val merged = local.mergedWith(remote)
+                            store.saveSettings(merged)
+                            if (merged.language != local.language) {
+                                withContext(Dispatchers.Main) {
+                                    AppCompatDelegate.setApplicationLocales(
+                                        LocaleListCompat.forLanguageTags(
+                                            merged.language.code
+                                        )
+                                    )
+                                }
+                            }
                         }
                         MessageType.ACK -> {
                             val acked = envelope.payloadAs<AckPayload>().ackedSeq
@@ -888,7 +949,52 @@ fun TeleDockApp(store: SettingsStore) {
         }
     }
 
-    /** Bluetooth RFCOMM connect (bonded PC picked in Pair). */
+    /**
+     * USB connect: dial this phone's loopback, which the desktop's
+     * `adb reverse` forwards to the PC. No IP address is typed. First
+     * pairing still uses the QR or the 6-digit code; a paired PC
+     * reconnects on its key alone.
+     */
+    fun connectUsb(payload: PairingPayload?, code: String?) {
+        if (connecting) return
+        connecting = true
+        pairError = null
+        scope.launch {
+            val identity = store.phoneIdentity()
+            val client = PairingClient()
+            val result = when {
+                payload != null -> client.pairWithQr(
+                    payload, identity, Build.MODEL ?: "Android",
+                    Transport.USB,
+                    dialHost = com.teledock.app.protocol.USB_LOOPBACK_HOST
+                )
+                !code.isNullOrEmpty() -> client.pairXx(
+                    host = "",
+                    port = com.teledock.app.protocol.DEFAULT_PORT,
+                    code = code,
+                    identity = identity,
+                    phoneName = Build.MODEL ?: "Android",
+                    confirmFingerprint = { pcShort, phoneShort, deadlineMs ->
+                        val answer = CompletableDeferred<Boolean>()
+                        pendingConfirm =
+                            PendingConfirm(pcShort, phoneShort, deadlineMs, answer)
+                        answer.await()
+                    },
+                    selectedTransport = Transport.USB,
+                    dialHost = com.teledock.app.protocol.USB_LOOPBACK_HOST
+                )
+                pairedPc != null -> client.reconnect(
+                    pairedPc!!, identity, Build.MODEL ?: "Android",
+                    Transport.USB,
+                    dialHost = com.teledock.app.protocol.USB_LOOPBACK_HOST
+                )
+                else -> PairingClient.Result.Failure("no code")
+            }
+            onPairResult(result)
+        }
+    }
+
+    /** Bluetooth RFCOMM connect (PC picked in Pair, bonded or nearby). */
     fun connectBluetooth(
         device: android.bluetooth.BluetoothDevice,
         code: String?
@@ -1009,22 +1115,41 @@ fun TeleDockApp(store: SettingsStore) {
                 }
             )
         }
+        // Edge-to-edge (MainActivity.enableEdgeToEdge): the bars here
+        // are custom, not TopAppBar/NavigationBar, so nothing applies
+        // system-bar insets for us. Scaffold is told to pass no insets
+        // to the content and every slot handles its own below: banner
+        // takes the status bar, bottom nav takes the navigation bar,
+        // and the content takes whichever of those is not on screen
+        // (status bar when no banner, navigation bar + IME on the
+        // keyboard screen, which has no bottom nav).
+        val bannerUpdate = updateResult?.takeIf {
+            !keyboardOpen &&
+                it.status == UpdateCheck.Status.AVAILABLE &&
+                it.version != null &&
+                updateDismissedVersion != it.version
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                val update = updateResult
-                if (!keyboardOpen && update != null &&
-                    update.status == UpdateCheck.Status.AVAILABLE &&
-                    update.version != null &&
-                    updateDismissedVersion != update.version
-                ) {
-                    UpdateBanner(
-                        version = update.version,
-                        onDownload = { installUpdate() },
-                        onDismiss = { dismissUpdate() },
-                        downloadState = updateDownloadState,
-                        progress = updateDownloadProgress
-                    )
+                val version = bannerUpdate?.version
+                if (version != null) {
+                    Box(
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.statusBars
+                                .union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Top)
+                        )
+                    ) {
+                        UpdateBanner(
+                            version = version,
+                            onDownload = { installUpdate() },
+                            onDismiss = { dismissUpdate() },
+                            downloadState = updateDownloadState,
+                            progress = updateDownloadProgress
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -1037,6 +1162,11 @@ fun TeleDockApp(store: SettingsStore) {
                         .fillMaxWidth()
                         .background(
                             MaterialTheme.colorScheme.surface
+                        )
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            WindowInsets.displayCutout
+                                .only(WindowInsetsSides.Horizontal)
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement =
@@ -1098,7 +1228,49 @@ fun TeleDockApp(store: SettingsStore) {
                 }
             }
         ) { padding ->
-            val modifier = Modifier.padding(padding)
+            var modifier = Modifier.padding(padding)
+            if (bannerUpdate == null) {
+                modifier = modifier.windowInsetsPadding(
+                    WindowInsets.statusBars
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top)
+                )
+            }
+            if (keyboardOpen) {
+                // No bottom nav here: keep the keyboard screen above
+                // the navigation bar and the IME, whichever is taller.
+                modifier = modifier.windowInsetsPadding(
+                    WindowInsets.ime
+                        .union(WindowInsets.navigationBars)
+                        .only(WindowInsetsSides.Bottom)
+                )
+            } else {
+                // Bottom nav is on screen and Scaffold's bottom
+                // padding already lifts the content above it (tabs +
+                // navigation-bar inset). The IME overlays both, so
+                // lift the content by only the part of the IME that
+                // rises above the bottom nav: the Drop composer (and
+                // the Pair code field) then sits right on top of the
+                // keyboard, with no double padding and no gap.
+                val density = LocalDensity.current
+                val imeBottomPx = WindowInsets.ime.getBottom(density)
+                val bottomBarPx = with(density) {
+                    padding.calculateBottomPadding().roundToPx()
+                }
+                val aboveKeyboardPx =
+                    (imeBottomPx - bottomBarPx).coerceAtLeast(0)
+                if (aboveKeyboardPx > 0) {
+                    modifier = modifier.padding(
+                        bottom = with(density) {
+                            aboveKeyboardPx.toDp()
+                        }
+                    )
+                }
+            }
+            modifier = modifier.windowInsetsPadding(
+                WindowInsets.displayCutout
+                    .only(WindowInsetsSides.Horizontal)
+            )
             when (tab) {
                 Tab.HOME -> if (keyboardOpen) {
                     KeyboardScreen(
@@ -1227,6 +1399,9 @@ fun TeleDockApp(store: SettingsStore) {
                     },
                     onConnectBluetooth = { device, code ->
                         connectBluetooth(device, code)
+                    },
+                    onConnectUsb = { payload, code ->
+                        connectUsb(payload, code)
                     },
                     modifier = modifier
                 )

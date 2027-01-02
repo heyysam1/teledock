@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Ana sayfa</string>
+    <string name="nav_pair">Eşleştir</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="action_back">Geri</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">Bağlı değil</string>
+    <string name="home_connected_to">%1$s cihazına bağlı</string>
+    <string name="home_connecting">Bağlanıyor…</string>
+    <string name="home_pair_hint">Başlamak için bilgisayarınızla eşleştirin</string>
+    <string name="home_pair_button">Bilgisayarla eşleştir</string>
+    <string name="feature_keyboard">Klavye</string>
+    <string name="feature_microphone">Mikrofon</string>
+    <string name="feature_webcam">Web kamerası</string>
+    <string name="feature_off">Kapalı</string>
+    <string name="feature_on">Açık</string>
+    <string name="feature_unavailable">Bağlı değil</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Bilgisayarınızla eşleştirin</string>
+    <string name="pair_scan_title">Bilgisayarınızdaki kodu tarayın</string>
+    <string name="pair_scan_button">QR kodu tara</string>
+    <string name="pair_camera_needed">Kodu taramak için kamera izni gerekiyor</string>
+    <string name="pair_camera_allow">Kameraya izin ver</string>
+    <string name="pair_or_code">Veya 6 haneli kodu girin</string>
+    <string name="pair_code_hint">6 haneli kod</string>
+    <string name="pair_connect">Bağlan</string>
+    <string name="pair_connecting">Bağlanıyor…</string>
+    <string name="pair_found_pc">%1$s bulundu</string>
+    <string name="pair_confirm_fingerprint">Bu kodun bilgisayarınızla aynı olduğunu kontrol edin: %1$s</string>
+    <string name="pair_failed">Bağlanılamadı. Kodu kontrol edip tekrar deneyin.</string>
+    <string name="pair_code_incomplete">6 haneli kodun tamamını girin</string>
+    <string name="pair_qr_invalid">Bu kod bir Tele Dock eşleştirme kodu değil</string>
+    <string name="pair_usb_title">USB kablosuyla bağlan</string>
+    <string name="pair_usb_hint">Telefonu bilgisayara takıp bağlanın</string>
+    <string name="pair_usb_button">USB ile bağlan</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_my_pc">Bilgisayarım</string>
+    <string name="settings_no_pc">Henüz eşleştirilmiş bilgisayar yok</string>
+    <string name="settings_last_connected">Son bağlantı %1$s</string>
+    <string name="settings_permissions">İzinler</string>
+    <string name="permission_camera">Kamera</string>
+    <string name="permission_notifications">Bildirimler</string>
+    <string name="permission_granted">İzin verildi</string>
+    <string name="permission_not_granted">İzin verilmedi</string>
+    <string name="settings_connection_priority">Bağlantı önceliği</string>
+    <string name="settings_move_up">Yukarı taşı</string>
+    <string name="settings_move_down">Aşağı taşı</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_dark">Koyu</string>
+    <string name="theme_light">Açık</string>
+    <string name="settings_language">Dil</string>
+    <string name="settings_auto_reconnect">Otomatik yeniden bağlan</string>
+    <string name="settings_notifications">Bildirimler</string>
+    <string name="settings_haptic">Dokunsal geri bildirim</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="settings_version">Sürüm %1$s</string>
+    <string name="settings_check_updates">Güncellemeleri denetle</string>
+    <string name="settings_checking_updates">Denetleniyor…</string>
+    <string name="settings_up_to_date">Güncelsiniz</string>
+    <string name="settings_update_failed">Denetlenemedi. Sonra tekrar deneyin.</string>
+    <string name="update_available">Tele Dock %1$s hazır</string>
+    <string name="update_download">İndir</string>
+    <string name="update_dismiss">Kapat</string>
+    <string name="update_downloading">Güncelleme indiriliyor… %%%1$d</string>
+    <string name="update_downloading_indeterminate">Güncelleme indiriliyor…</string>
+    <string name="update_retry">İndirmeyi tekrar dene</string>
+    <string name="update_install_failed">Güncelleme indirilemedi. Tekrar denemek için İndir\'e dokunun.</string>
+    <string name="update_allow_install">Tele Dock\'un güncelleme kurmasına izin verin, sonra İndir\'e tekrar dokunun.</string>
+    <string name="settings_reset">Ayarları sıfırla</string>
+    <string name="settings_reset_confirm_title">Ayarlar sıfırlansın mı?</string>
+    <string name="settings_reset_confirm_body">Ayarlar varsayılanlara döner. Eşleştirilmiş bilgisayarınız eşleştirilmiş kalır.</string>
+    <string name="action_cancel">Vazgeç</string>
+    <string name="action_reset">Sıfırla</string>
+    <string name="pair_pc_ip">Bilgisayar IP adresi</string>
+    <string name="pair_pc_ip_hint">Bilgisayarınızda eşleştirme kodunun altında gösterilir</string>
+    <string name="pair_port">Port</string>
+    <string name="pair_usb_steps">1. Telefonu USB kablosuyla bilgisayara bağlayın\n2. Telefon ayarlarında USB hata ayıklamayı açın\n3. Bilgisayarda USB sekmesini açıp Başlat\'a basın\n4. Aşağıda USB ile bağlan\'a dokunun. IP adresi gerekmez; yukarıdaki kod yalnızca ilk eşleştirme içindir</string>
+    <string name="pair_confirm_title">İki ekranı da kontrol edin</string>
+    <string name="pair_confirm_body">Bilgisayar kodu: %1$s\nBu telefon: %2$s\nYalnızca bilgisayar aynı kodları gösteriyorsa devam edin.</string>
+    <string name="pair_confirm_yes">Aynı, bağlan</string>
+    <string name="pair_confirm_expires">Bu isteğin süresi %1$d saniye içinde doluyor.</string>
+    <string name="home_reconnect">Yeniden bağlan</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">Canlı</string>
+    <string name="keyboard_mode_compose">Yazıp gönder</string>
+    <string name="keyboard_send">Gönder</string>
+    <string name="keyboard_clear_all">Tümünü temizle</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">Önizleme</string>
+    <string name="keyboard_close_preview">Önizlemeyi kapat</string>
+    <string name="keyboard_not_connected">Bağlı değil</string>
+    <string name="keyboard_error_not_claimed">Klavye henüz bağlı değil</string>
+    <string name="keyboard_error_busy">Başka bir telefon klavyeyi kullanıyor</string>
+    <string name="keyboard_error_off">Klavye bilgisayarda kapalı</string>
+    <string name="keyboard_error_blocked_app">Bu uygulamada klavyeye izin verilmiyor</string>
+    <string name="keyboard_error_elevated">Öndeki pencere yönetici olarak çalışıyor</string>
+    <string name="keyboard_error_inject_failed">Metin oraya yazılamadı</string>
+    <string name="settings_keyboard">Klavye</string>
+    <string name="settings_keyboard_mode">Mod</string>
+    <string name="settings_newline">Yeni satır</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">Uzun metin yapıştır</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Bluetooth ile bağlan</string>
+    <string name="pair_bluetooth_hint">Bilgisayarınızı seçip bağlanın</string>
+    <string name="pair_bluetooth_steps">1. Bilgisayar ve telefonda Bluetooth\'u açın\n2. Aşağıdan bilgisayarınızı seçin veya bulmak için Ara\'ya dokunun\n3. Bilgisayarda görünen kodu girip bağlanın</string>
+    <string name="pair_bluetooth_off">Bluetooth kapalı</string>
+    <string name="pair_bluetooth_none">Henüz Bluetooth cihazı yok. Ara\'ya dokunun ve bilgisayarda Bluetooth\'un açık olduğundan emin olun.</string>
+    <string name="pair_bluetooth_permission">Bluetooth izni gerekiyor</string>
+    <string name="pair_usb_connect">USB ile bağlan</string>
+    <string name="pair_bluetooth_search">Ara</string>
+    <string name="pair_bluetooth_searching">Aranıyor…</string>
+    <string name="pair_bluetooth_paired">Eşleştirildi</string>
+    <string name="pair_bluetooth_nearby">Yakında</string>
+    <string name="keyboard_service_channel">Klavye oturumu</string>
+    <string name="keyboard_service_title">Klavye bağlı</string>
+    <string name="keyboard_service_text">%1$s cihazına yazılıyor</string>
+    <string name="keyboard_resync">Yeniden gönder</string>
+    <string name="keyboard_error_partial">Metnin bir kısmı yazıldı. Bilgisayarı kontrol edip yeniden gönderin.</string>
+    <string name="keyboard_error_not_sent">Metnin bir kısmı gönderilmedi</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">Burada henüz bir şey yok</string>
+    <string name="drop_empty_hint">Bilgisayarınıza mesaj, fotoğraf veya dosya gönderin, burada görünsün.</string>
+    <string name="drop_message_hint">Mesaj</string>
+    <string name="drop_attach">Ekle</string>
+    <string name="drop_voice">Ses</string>
+    <string name="drop_send">Gönder</string>
+    <string name="drop_dictate">Dikte et</string>
+    <string name="drop_voice_note">Sesli not</string>
+    <string name="drop_share">Paylaş</string>
+    <string name="drop_save">Kaydet</string>
+    <string name="drop_copy">Kopyala</string>
+    <string name="drop_download">İndir</string>
+    <string name="drop_delete">Sil</string>
+    <string name="drop_delete_title">Bu öğe silinsin mi?</string>
+    <string name="drop_delete_for_me">Benim için sil</string>
+    <string name="drop_delete_for_everyone">Herkes için sil</string>
+    <string name="drop_more">Diğer seçenekler</string>
+    <string name="drop_close">Kapat</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">Dikte et</string>
+    <string name="voice_stop">Durdur</string>
+    <string name="voice_auto">Otomatik</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">Dinleniyor… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">Yazılıyor…</string>
+    <string name="voice_download">Ses paketlerini indir (yaklaşık 75 MB, bir kez)</string>
+    <string name="voice_downloading">%1$s indiriliyor… %%%2$d</string>
+    <string name="voice_download_failed">İndirme başarısız. Bağlantıyı kontrol edip tekrar deneyin.</string>
+    <string name="voice_native_missing">Sesli dikte bu derlemede henüz yok</string>
+    <string name="voice_mic_needed">Dikte için mikrofon izni gerekiyor</string>
+    <string name="voice_failed">Dikte durdu. Tekrar deneyin.</string>
+    <string name="voice_hint">Konuşun, metin kutuya ve bilgisayarınıza gitsin. Çevrimdışı çalışır.</string>
+</resources>

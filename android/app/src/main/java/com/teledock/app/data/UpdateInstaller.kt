@@ -51,13 +51,15 @@ object UpdateInstaller {
         ) {
             return@withContext null
         }
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Only one pending update at a time; drop older downloads.
-        dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, "Tele-Dock-$version.apk")
-        val partial = File(dir, "Tele-Dock-$version.apk.part")
+        var partial: File? = null
         var connection: HttpURLConnection? = null
         try {
+            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            // Only one pending update at a time; drop older downloads.
+            dir.listFiles()?.forEach { it.delete() }
+            val target = File(dir, "Tele-Dock-$version.apk")
+            val partialFile = File(dir, "Tele-Dock-$version.apk.part")
+            partial = partialFile
             connection = (URL(apkUrl).openConnection()
                 as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
@@ -73,15 +75,17 @@ object UpdateInstaller {
             if (total > MAX_APK_BYTES) return@withContext null
             var downloaded = 0L
             var lastPercent = -1
+            var oversize = false
             connection.inputStream.use { input ->
-                partial.outputStream().use { output ->
+                partialFile.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         downloaded += read
                         if (downloaded > MAX_APK_BYTES) {
-                            return@withContext null
+                            oversize = true
+                            break
                         }
                         output.write(buffer, 0, read)
                         if (total > 0) {
@@ -98,24 +102,27 @@ object UpdateInstaller {
                     }
                 }
             }
-            if (downloaded == 0L) return@withContext null
-            if (expectedSha256 != null &&
-                sha256Hex(partial) != expectedSha256.lowercase()
-            ) {
-                partial.delete()
+            if (oversize || downloaded == 0L) {
+                partialFile.delete()
                 return@withContext null
             }
-            if (!partial.renameTo(target)) {
-                partial.copyTo(target, overwrite = true)
-                partial.delete()
+            if (expectedSha256 != null &&
+                sha256Hex(partialFile) != expectedSha256.lowercase()
+            ) {
+                partialFile.delete()
+                return@withContext null
+            }
+            if (!partialFile.renameTo(target)) {
+                partialFile.copyTo(target, overwrite = true)
+                partialFile.delete()
             }
             withContext(Dispatchers.Main) { onProgress(100) }
             target
         } catch (e: CancellationException) {
-            partial.delete()
+            partial?.delete()
             throw e
         } catch (e: Exception) {
-            partial.delete()
+            partial?.delete()
             null
         } finally {
             connection?.disconnect()
@@ -142,31 +149,29 @@ object UpdateInstaller {
      * say to tap Download again afterwards.
      */
     fun launchInstall(context: Context, apk: File): Launch {
-        if (Build.VERSION.SDK_INT >= 26 &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            val settings = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + context.packageName)
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return try {
-                context.startActivity(settings)
-                Launch.NEEDS_PERMISSION
-            } catch (e: Exception) {
-                Launch.FAILED
-            }
-        }
-        val uri = FileProvider.getUriForFile(
-            context, context.packageName + ".fileprovider", apk
-        )
-        val install = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-            )
-        }
         return try {
+            if (Build.VERSION.SDK_INT >= 26 &&
+                !context.packageManager.canRequestPackageInstalls()
+            ) {
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + context.packageName)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(settings)
+                return Launch.NEEDS_PERMISSION
+            }
+            val uri = FileProvider.getUriForFile(
+                context, context.packageName + ".fileprovider", apk
+            )
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(
+                    uri, "application/vnd.android.package-archive"
+                )
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            }
             context.startActivity(install)
             Launch.LAUNCHED
         } catch (e: Exception) {

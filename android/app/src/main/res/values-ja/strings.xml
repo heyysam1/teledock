@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">ホーム</string>
+    <string name="nav_pair">ペアリング</string>
+    <string name="nav_settings">設定</string>
+    <string name="action_back">戻る</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">未接続</string>
+    <string name="home_connected_to">%1$sに接続中</string>
+    <string name="home_connecting">接続中…</string>
+    <string name="home_pair_hint">始めるにはPCとペアリングしてください</string>
+    <string name="home_pair_button">PCとペアリング</string>
+    <string name="feature_keyboard">キーボード</string>
+    <string name="feature_microphone">マイク</string>
+    <string name="feature_webcam">ウェブカメラ</string>
+    <string name="feature_off">オフ</string>
+    <string name="feature_on">オン</string>
+    <string name="feature_unavailable">未接続</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">PCとペアリング</string>
+    <string name="pair_scan_title">PCのコードをスキャン</string>
+    <string name="pair_scan_button">QRコードをスキャン</string>
+    <string name="pair_camera_needed">コードのスキャンにはカメラの許可が必要です</string>
+    <string name="pair_camera_allow">カメラを許可</string>
+    <string name="pair_or_code">または6桁のコードを入力</string>
+    <string name="pair_code_hint">6桁のコード</string>
+    <string name="pair_connect">接続</string>
+    <string name="pair_connecting">接続中…</string>
+    <string name="pair_found_pc">%1$sが見つかりました</string>
+    <string name="pair_confirm_fingerprint">このコードがPCと一致するか確認: %1$s</string>
+    <string name="pair_failed">接続できませんでした。コードを確認してもう一度お試しください。</string>
+    <string name="pair_code_incomplete">6桁のコードをすべて入力してください</string>
+    <string name="pair_qr_invalid">そのコードはTele Dockのペアリングコードではありません</string>
+    <string name="pair_usb_title">USBケーブルで接続</string>
+    <string name="pair_usb_hint">スマホをPCにつないでから接続</string>
+    <string name="pair_usb_button">USBで接続</string>
+
+    <!-- Settings -->
+    <string name="settings_title">設定</string>
+    <string name="settings_my_pc">マイPC</string>
+    <string name="settings_no_pc">まだPCがペアリングされていません</string>
+    <string name="settings_last_connected">前回の接続 %1$s</string>
+    <string name="settings_permissions">権限</string>
+    <string name="permission_camera">カメラ</string>
+    <string name="permission_notifications">通知</string>
+    <string name="permission_granted">許可済み</string>
+    <string name="permission_not_granted">未許可</string>
+    <string name="settings_connection_priority">接続の優先順位</string>
+    <string name="settings_move_up">上へ移動</string>
+    <string name="settings_move_down">下へ移動</string>
+    <string name="settings_theme">テーマ</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_light">ライト</string>
+    <string name="settings_language">言語</string>
+    <string name="settings_auto_reconnect">自動再接続</string>
+    <string name="settings_notifications">通知</string>
+    <string name="settings_haptic">触覚フィードバック</string>
+    <string name="settings_about">情報</string>
+    <string name="settings_version">バージョン %1$s</string>
+    <string name="settings_check_updates">アップデートを確認</string>
+    <string name="settings_checking_updates">確認中…</string>
+    <string name="settings_up_to_date">最新です</string>
+    <string name="settings_update_failed">確認できませんでした。後でもう一度お試しください。</string>
+    <string name="update_available">Tele Dock %1$sが利用可能です</string>
+    <string name="update_download">ダウンロード</string>
+    <string name="update_dismiss">閉じる</string>
+    <string name="update_downloading">アップデートをダウンロード中… %1$d%%</string>
+    <string name="update_downloading_indeterminate">アップデートをダウンロード中…</string>
+    <string name="update_retry">ダウンロードを再試行</string>
+    <string name="update_install_failed">アップデートをダウンロードできませんでした。ダウンロードをタップして再試行してください。</string>
+    <string name="update_allow_install">Tele Dockにアップデートのインストールを許可して、もう一度ダウンロードをタップしてください。</string>
+    <string name="settings_reset">設定をリセット</string>
+    <string name="settings_reset_confirm_title">設定をリセットしますか？</string>
+    <string name="settings_reset_confirm_body">設定が初期値に戻ります。ペアリング済みのPCはそのままです。</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_reset">リセット</string>
+    <string name="pair_pc_ip">PCのIPアドレス</string>
+    <string name="pair_pc_ip_hint">PCのペアリングコードの下に表示されます</string>
+    <string name="pair_port">ポート</string>
+    <string name="pair_usb_steps">1. USBケーブルでスマホをPCに接続\n2. スマホの設定でUSBデバッグをオンにする\n3. PCでUSBタブを開き、開始を押す\n4. 下のUSBで接続をタップ。IPアドレスは不要です。上のコードは初回ペアリングのみに使います</string>
+    <string name="pair_confirm_title">両方の画面を確認</string>
+    <string name="pair_confirm_body">PCのコード: %1$s\nこのスマホ: %2$s\nPCに同じコードが表示されている場合のみ続行してください。</string>
+    <string name="pair_confirm_yes">一致、接続</string>
+    <string name="pair_confirm_expires">このリクエストは%1$d秒で期限切れになります。</string>
+    <string name="home_reconnect">再接続</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">ライブ</string>
+    <string name="keyboard_mode_compose">作成して送信</string>
+    <string name="keyboard_send">送信</string>
+    <string name="keyboard_clear_all">すべて消去</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">プレビュー</string>
+    <string name="keyboard_close_preview">プレビューを閉じる</string>
+    <string name="keyboard_not_connected">未接続</string>
+    <string name="keyboard_error_not_claimed">キーボードはまだ接続されていません</string>
+    <string name="keyboard_error_busy">別のスマホがキーボードを使用中です</string>
+    <string name="keyboard_error_off">PC側のキーボードはオフです</string>
+    <string name="keyboard_error_blocked_app">このアプリではキーボードは使えません</string>
+    <string name="keyboard_error_elevated">前面のウィンドウは管理者として実行中です</string>
+    <string name="keyboard_error_inject_failed">そこにテキストを入力できませんでした</string>
+    <string name="settings_keyboard">キーボード</string>
+    <string name="settings_keyboard_mode">モード</string>
+    <string name="settings_newline">改行</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">長いテキストを貼り付け</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Bluetoothで接続</string>
+    <string name="pair_bluetooth_hint">PCを選んで接続</string>
+    <string name="pair_bluetooth_steps">1. PCとスマホのBluetoothをオンにする\n2. 下でPCを選ぶか、検索をタップして探す\n3. PCに表示されたコードを入力して接続</string>
+    <string name="pair_bluetooth_off">Bluetoothはオフです</string>
+    <string name="pair_bluetooth_none">Bluetoothデバイスはまだありません。検索をタップし、PCのBluetoothがオンか確認してください。</string>
+    <string name="pair_bluetooth_permission">Bluetoothの許可が必要です</string>
+    <string name="pair_usb_connect">USBで接続</string>
+    <string name="pair_bluetooth_search">検索</string>
+    <string name="pair_bluetooth_searching">検索中…</string>
+    <string name="pair_bluetooth_paired">ペアリング済み</string>
+    <string name="pair_bluetooth_nearby">近く</string>
+    <string name="keyboard_service_channel">キーボードセッション</string>
+    <string name="keyboard_service_title">キーボード接続中</string>
+    <string name="keyboard_service_text">%1$sへ入力中</string>
+    <string name="keyboard_resync">再送信</string>
+    <string name="keyboard_error_partial">テキストの一部が入力されました。PCを確認して再送信してください。</string>
+    <string name="keyboard_error_not_sent">テキストの一部が送信されませんでした</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">まだ何もありません</string>
+    <string name="drop_empty_hint">PCにメッセージ、写真、ファイルを送るとここに表示されます。</string>
+    <string name="drop_message_hint">メッセージ</string>
+    <string name="drop_attach">添付</string>
+    <string name="drop_voice">音声</string>
+    <string name="drop_send">送信</string>
+    <string name="drop_dictate">音声入力</string>
+    <string name="drop_voice_note">ボイスメモ</string>
+    <string name="drop_share">共有</string>
+    <string name="drop_save">保存</string>
+    <string name="drop_copy">コピー</string>
+    <string name="drop_download">ダウンロード</string>
+    <string name="drop_delete">削除</string>
+    <string name="drop_delete_title">この項目を削除しますか？</string>
+    <string name="drop_delete_for_me">自分分を削除</string>
+    <string name="drop_delete_for_everyone">全員分を削除</string>
+    <string name="drop_more">その他のオプション</string>
+    <string name="drop_close">閉じる</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">音声入力</string>
+    <string name="voice_stop">停止</string>
+    <string name="voice_auto">自動</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">聞き取り中… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">書き起こし中…</string>
+    <string name="voice_download">音声パックをダウンロード（約75 MB、1回のみ）</string>
+    <string name="voice_downloading">%1$sをダウンロード中… %2$d%%</string>
+    <string name="voice_download_failed">ダウンロードに失敗しました。接続を確認してもう一度お試しください。</string>
+    <string name="voice_native_missing">このビルドには音声入力がまだありません</string>
+    <string name="voice_mic_needed">音声入力にはマイクの許可が必要です</string>
+    <string name="voice_failed">音声入力が停止しました。もう一度お試しください。</string>
+    <string name="voice_hint">話すとテキストが入力欄とPCに入ります。オフラインで動作します。</string>
+</resources>

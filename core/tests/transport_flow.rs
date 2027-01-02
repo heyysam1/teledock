@@ -51,11 +51,14 @@ fn expect_ack(client: &mut Session, seq: u64) {
 }
 
 #[test]
-fn usb_claim_alone_does_not_label_usb() {
+fn usb_over_adb_reverse_loopback_is_labelled_usb() {
+    // adb reverse: the phone dials its own 127.0.0.1 and the desktop
+    // sees a loopback peer. Loopback + the user's explicit USB claim is
+    // the USB path now; no IP address was typed on either side. Pairing
+    // (QR token here) still gates the session.
     let (server, addr) = make_server("usb");
     let qr = server.start_pairing("127.0.0.1");
     let mut phone = PhoneClient::new("Mock Phone").unwrap();
-    // User explicitly picked the USB tethering path on the phone.
     phone.transport_claim = Some("usb".into());
     let accept = {
         let server = server.clone();
@@ -63,12 +66,9 @@ fn usb_claim_alone_does_not_label_usb() {
     };
     let _client = phone.pair_with_qr(&qr).unwrap();
     let desktop = accept.join().unwrap().unwrap();
-    // Loopback is not the tethering subnet, so the claim alone must not label
-    // this USB (positive case: classify unit tests with a 192.168.42.x peer +
-    // claim).
-    assert_eq!(desktop.transport_kind, ConnectionKind::Wifi);
+    assert_eq!(desktop.transport_kind, ConnectionKind::Usb);
     let device = &server.devices()[0];
-    assert_eq!(device.last_connection, Some(ConnectionKind::Wifi));
+    assert_eq!(device.last_connection, Some(ConnectionKind::Usb));
     let _ = addr;
 }
 
@@ -198,13 +198,14 @@ fn concurrent_writers_never_interleave_or_reuse_seq() {
 }
 
 #[test]
-fn usb_claim_over_lan_address_is_not_labelled_usb() {
-    // A USB claim dialled to a LAN/QR address is not evidence of tethering;
-    // the session must stay labelled Wi-Fi.
+fn loopback_without_usb_claim_is_not_labelled_usb() {
+    // A local client that did not pick the USB path is not a phone on a
+    // cable, even on loopback. (A USB claim from a LAN peer is likewise
+    // not USB; that case is covered by the classify unit tests, since a
+    // test server cannot fake a LAN peer address.)
     let (server, _addr) = make_server("usb-lan");
     let qr = server.start_pairing("127.0.0.1");
-    let mut phone = PhoneClient::new("Mock Phone").unwrap();
-    phone.transport_claim = Some("usb".into());
+    let phone = PhoneClient::new("Mock Phone").unwrap();
     let accept = {
         let server = server.clone();
         std::thread::spawn(move || server.accept_one())
@@ -212,4 +213,24 @@ fn usb_claim_over_lan_address_is_not_labelled_usb() {
     let _client = phone.pair_with_qr(&qr).unwrap();
     let desktop = accept.join().unwrap().unwrap();
     assert_eq!(desktop.transport_kind, ConnectionKind::Wifi);
+}
+
+#[test]
+fn unpaired_loopback_usb_claim_grants_nothing() {
+    // adb reverse exposes the desktop port on the phone's loopback, so
+    // any phone app could dial it. Arrival over USB must grant nothing:
+    // without a pairing credential or a known paired key the session is
+    // rejected exactly like on Wi-Fi.
+    let (server, addr) = make_server("usb-unpaired");
+    let qr = server.start_pairing("127.0.0.1");
+    let pc_key = qr.pc_pubkey().unwrap();
+    let mut stranger = PhoneClient::new("Stranger").unwrap();
+    stranger.transport_claim = Some("usb".into());
+    let accept = {
+        let server = server.clone();
+        std::thread::spawn(move || server.accept_one())
+    };
+    assert!(stranger.reconnect(addr, &pc_key).is_err());
+    assert!(accept.join().unwrap().is_err());
+    assert!(server.devices().is_empty());
 }

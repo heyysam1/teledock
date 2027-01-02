@@ -40,6 +40,9 @@
       "webviewInstallMode": {
         "type": "embedBootstrapper"
       }
+    },
+    "resources": {
+      "resources/adb/": "adb/"
     }
   },
   "identifier": "com.teledock.desktop",

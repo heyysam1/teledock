@@ -36,6 +36,8 @@ const DEFAULT_SETTINGS = {
   keyboard_per_app_enabled: false,
   active_mic_preset_id: "flat",
   active_speaker_preset_id: "flat",
+  debug_mode: false,
+  adb_path: "",
   updated_at: 0,
   shared_updated_at: null,
   updated_by: "desktop",
@@ -73,7 +75,16 @@ const state = {
     transport: null, latency_ms: null, feature_on: false,
     mirror: "", error_code: null, bluetooth_available: false,
   },
-  transportInfo: { usb_host: null, bluetooth_available: false },
+  transportInfo: { usb_host: null, bluetooth_available: false, bluetooth_error: null },
+  /* Bluetooth tab: radio presence + the devices Windows knows. */
+  bluetoothInfo: null,
+  btSearching: false,
+  /* USB tab: adb presence + the devices it sees, Start state per serial. */
+  usbInfo: null,
+  usbBusySerial: null,
+  usbStartedSerial: null,
+  usbError: null,
+  diagnostics: "",
   /*
    * Pill slide-back: transient display while an unavailable path animates in
    * and back to the active one.
@@ -124,12 +135,11 @@ async function loadStrings(lang) {
   } catch (e) { /* keep bundled strings */ }
   if (lang === "en") return en;
   try {
-    const local = await (await fetch(`i18n/${lang}.json`)).json();
-    const merged = { ...en };
-    for (const [k, v] of Object.entries(local)) {
-      if (!k.startsWith("_")) merged[k] = v;
-    }
-    return merged;
+    /* Every language file is complete (tests/i18n.test.mjs enforces it),
+       so it is used as-is: a missing key shows the key name, never
+       silent English. English is only the floor when the whole file
+       fails to load. */
+    return await (await fetch(`i18n/${lang}.json`)).json();
   } catch (e) {
     return en;
   }
@@ -274,6 +284,26 @@ async function refreshTransportInfo() {
       state.pairing.bluetooth_available = state.transportInfo.bluetooth_available;
     }
   } catch (e) { /* keep last known */ }
+}
+async function refreshBluetoothInfo(inquiry = false) {
+  if (!inTauri) return;
+  if (inquiry) { state.btSearching = true; render(); }
+  try {
+    state.bluetoothInfo = await invoke("get_bluetooth_info", { inquiry });
+    state.transportInfo.bluetooth_available = state.bluetoothInfo.available;
+    state.transportInfo.bluetooth_error = state.bluetoothInfo.error;
+  } catch (e) { /* keep last known */ }
+  state.btSearching = false;
+}
+async function refreshUsbInfo() {
+  if (!inTauri) return;
+  try { state.usbInfo = await invoke("get_usb_info"); }
+  catch (e) { /* keep last known */ }
+}
+async function refreshDiagnostics() {
+  if (!inTauri || !state.settings.debug_mode) return;
+  try { state.diagnostics = await invoke("get_diagnostics"); }
+  catch (e) { state.diagnostics = ""; }
 }
 async function refreshDevices() {
   if (!inTauri) { state.devices = []; state.connectedIds = []; return; }
@@ -720,6 +750,84 @@ function pairCodeText() {
   if (!code) return "••• •••";
   return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
+/*
+ * Bluetooth tab: the devices Windows knows, not just an availability
+ * claim. The phone still initiates the connection (it picks this PC in
+ * Tele Dock there); this list proves the PC side can see the phone and
+ * says plainly when there is no radio or the listener failed.
+ */
+function bluetoothPairBody() {
+  const info = state.bluetoothInfo;
+  const available = (info && info.available) ||
+    state.transportInfo.bluetooth_available ||
+    (state.pairing && state.pairing.bluetooth_available);
+  const devices = (info && info.devices) || [];
+  const rows = devices.map((d) => {
+    const label = d.connected ? t("pair_bt_connected")
+      : d.authenticated ? t("pair_bt_paired") : t("pair_bt_seen");
+    return `<div class="pair-device-row">
+      <span class="dot ${d.connected ? "live" : ""}"></span>
+      <span class="pair-device-name">${escapeHtml(d.name)}</span>
+      <span class="eyebrow">${label}</span>
+    </div>`;
+  }).join("");
+  let hint;
+  if (info && !info.radio_present) hint = t("pair_bt_no_radio");
+  else if (!available && info) hint = t("pair_bt_unavailable_hint");
+  else if (!available) hint = t("pair_bluetooth_unavailable");
+  else if (!devices.length) hint = t("pair_bt_none");
+  else hint = t("pair_bt_step2");
+  const debugLine = state.settings.debug_mode && info && info.error
+    ? `<p class="pair-debug">${escapeHtml(info.error)}</p>` : "";
+  return `<div class="pair-big-icon">${icon("bluetooth", 38)}</div>
+    <p class="pair-hint">${hint}</p>
+    ${debugLine}
+    ${rows ? `<div class="pair-device-list">
+      <div class="eyebrow">${t("pair_bt_devices")}</div>${rows}</div>` : ""}
+    <button class="update-btn" data-action="bt-search" ${state.btSearching ? "disabled" : ""}>
+      ${t(state.btSearching ? "pair_bt_searching" : "pair_bt_search")}</button>`;
+}
+
+/*
+ * USB tab: phones adb can see, one Start press each. Start sets up the
+ * reverse mapping and opens Tele Dock on the phone; no IP address is
+ * typed on either side.
+ */
+function usbPairBody() {
+  const info = state.usbInfo;
+  const devices = (info && info.devices) || [];
+  const rows = devices.map((d) => {
+    const busy = state.usbBusySerial === d.serial;
+    const started = state.usbStartedSerial === d.serial || d.reverse_active;
+    const sub = !d.ready
+      ? t(d.state === "unauthorized" ? "pair_usb_unauthorized" : "pair_usb_offline")
+      : started ? t("pair_usb_started") : t("pair_usb_ready");
+    return `<div class="pair-device-row usb-device-row">
+      <span class="dot ${d.ready ? "live" : ""}"></span>
+      <span class="pair-device-main">
+        <span class="pair-device-name">${escapeHtml(d.label)}</span>
+        <span class="pair-device-sub">${escapeHtml(sub)}</span>
+      </span>
+      ${d.ready ? `<button class="update-btn" data-action="usb-start"
+        data-id="${escapeHtml(d.serial)}" ${busy ? "disabled" : ""}>
+        ${t(busy ? "pair_usb_starting" : "pair_usb_start")}</button>` : ""}
+    </div>`;
+  }).join("");
+  let hint = "";
+  if (info && !info.adb_found) hint = t("pair_usb_no_adb");
+  else if (state.usbError) hint = state.usbError;
+  else if (!devices.length) hint = t("pair_usb_none");
+  return `<div class="pair-big-icon">${icon("usb", 38)}</div>
+    <div class="usb-steps">
+      ${["pair_usb_step1", "pair_usb_step2", "pair_usb_step3"].map((k, i) =>
+        `<div class="usb-step"><span class="step-num">${i + 1}</span><span>${t(k)}</span></div>`).join("")}
+    </div>
+    ${rows ? `<div class="pair-device-list">
+      <div class="eyebrow">${t("pair_usb_devices")}</div>${rows}</div>` : ""}
+    ${hint ? `<p class="pair-hint">${escapeHtml(hint)}</p>` : ""}
+    <button class="update-btn" data-action="usb-refresh">${t("pair_usb_refresh")}</button>`;
+}
+
 function pairingScreen() {
   const tabs = [
     { id: "wifi", label: "tab_wifi" },
@@ -742,22 +850,9 @@ function pairingScreen() {
     body = `<div class="qr-box ${svg ? "" : "empty"}">${svg || icon("qr", 72)}</div>
       <p class="pair-hint">${t("pair_scan")}</p>`;
   } else if (state.pairTab === "bluetooth") {
-    const btAvailable = state.transportInfo.bluetooth_available ||
-      (state.pairing && state.pairing.bluetooth_available);
-    body = btAvailable
-      ? `<div class="pair-big-icon">${icon("bluetooth", 38)}</div>
-      <div class="usb-steps">
-      ${["pair_bt_step1", "pair_bt_step2"].map((k, i) =>
-        `<div class="usb-step"><span class="step-num">${i + 1}</span><span>${t(k)}</span></div>`).join("")}
-      </div>`
-      : `<div class="pair-big-icon">${icon("bluetooth", 38)}</div>
-      <p class="pair-hint">${t("pair_bluetooth_unavailable")}</p>`;
+    body = bluetoothPairBody();
   } else {
-    body = `<div class="pair-big-icon">${icon("usb", 38)}</div>
-    <div class="usb-steps">
-      ${["pair_usb_step1", "pair_usb_step2", "pair_usb_step3"].map((k, i) =>
-        `<div class="usb-step"><span class="step-num">${i + 1}</span><span>${t(k)}</span></div>`).join("")}
-    </div>`;
+    body = usbPairBody();
   }
   return `${header("home")}
   <main class="main">
@@ -936,6 +1031,20 @@ function settingsScreen() {
       </div>`)}
       ${settingRow("settings_paste_long", toggle("keyboard_paste_long_text", s.keyboard_paste_long_text))}
       ${settingRow("settings_per_app_keyboard", toggle("keyboard_per_app_enabled", s.keyboard_per_app_enabled))}
+    </section>
+
+    <section class="card settings-card">
+      <div class="eyebrow card-eyebrow">${t("settings_advanced")}</div>
+      ${settingRow("settings_debug_mode", toggle("debug_mode", s.debug_mode), "settings_debug_hint")}
+      <div class="setting-row">
+        <div class="setting-label">${t("settings_adb_path")}
+          <div class="setting-sub">${t("settings_adb_path_hint")}</div></div>
+      </div>
+      <input class="adb-path-input" data-action-change="adb-path" type="text"
+        value="${escapeHtml(s.adb_path || "")}" placeholder="adb.exe"
+        aria-label="${t("settings_adb_path")}" spellcheck="false">
+      ${s.debug_mode ? `<div class="eyebrow card-eyebrow">${t("settings_diagnostics")}</div>
+      <pre class="diagnostics">${escapeHtml(state.diagnostics || "…")}</pre>` : ""}
     </section>
 
     <section class="card about-card">
@@ -1251,7 +1360,12 @@ async function go(screen) {
   state.resetArmed = false;
   state.removeArmedId = null;
   state.deleteArmedId = null;
-  if (screen === "pairing") await refreshPairing();
+  if (screen === "pairing") {
+    await refreshPairing();
+    if (state.pairTab === "bluetooth") await refreshBluetoothInfo(false);
+    if (state.pairTab === "usb") await refreshUsbInfo();
+  }
+  if (screen === "settings") await refreshDiagnostics();
   if (["devices", "home", "device", "tray"].includes(screen)) await refreshDevices();
   if ((screen === "keyboard" || screen === "keyboard-preview" || screen === "home") && inTauri) {
     try { state.keyboard = await invoke("get_keyboard_state"); } catch (e) { /* keep */ }
@@ -1274,10 +1388,38 @@ app.addEventListener("click", async (e) => {
     if (inTauri) {
       if (to === "bluetooth") {
         try { await invoke("retry_bluetooth"); } catch (e) { /* unavailable */ }
+        await refreshBluetoothInfo(false);
       }
+      if (to === "usb") await refreshUsbInfo();
       await refreshTransportInfo();
       render();
     }
+  }
+  else if (action === "bt-search") {
+    if (inTauri) {
+      try { await invoke("retry_bluetooth"); } catch (e) { /* unavailable */ }
+      await refreshBluetoothInfo(true);
+      render();
+    }
+  }
+  else if (action === "usb-refresh") {
+    await refreshUsbInfo();
+    render();
+  }
+  else if (action === "usb-start") {
+    if (!inTauri || state.usbBusySerial) return;
+    state.usbBusySerial = id;
+    state.usbError = null;
+    render();
+    try {
+      await invoke("start_usb", { serial: id });
+      state.usbStartedSerial = id;
+    } catch (e) {
+      state.usbError = String(e);
+    }
+    state.usbBusySerial = null;
+    await refreshUsbInfo();
+    render();
   }
   else if (action === "pill") {
     const active = state.keyboard.connected ? state.keyboard.transport : null;
@@ -1328,6 +1470,10 @@ app.addEventListener("click", async (e) => {
     if (id in state.settings && typeof state.settings[id] === "boolean") {
       state.settings[id] = !state.settings[id];
       render(); await saveSettings();
+      if (id === "debug_mode" && state.settings.debug_mode) {
+        await refreshDiagnostics();
+        render();
+      }
     }
   } else if (action === "revoke") {
     if (state.removeArmedId !== id) { state.removeArmedId = id; render(); return; }
@@ -1409,7 +1555,13 @@ app.addEventListener("click", async (e) => {
 app.addEventListener("change", async (e) => {
   const el = e.target.closest("[data-action-change]");
   if (!el) return;
-  if (el.dataset.actionChange === "language") {
+  if (el.dataset.actionChange === "adb-path") {
+    state.settings.adb_path = el.value.trim();
+    await saveSettings();
+    await refreshUsbInfo();
+    await refreshDiagnostics();
+    render();
+  } else if (el.dataset.actionChange === "language") {
     state.settings.language = el.value;
     state.strings = await loadStrings(el.value);
     applyLocale(); render(); await saveSettings();
@@ -1592,6 +1744,32 @@ function bindPriorityDrag() {
     }
     if (params.get("device")) state.selectedDeviceId = params.get("device");
   }
+  /* Preview/screenshot only: Bluetooth/USB device lists in design shape. */
+  if (!inTauri && params.get("bt_devices")) {
+    try {
+      state.bluetoothInfo = {
+        available: params.get("bt_available") === "1",
+        radio_present: params.get("bt_radio") !== "0",
+        radio_name: null,
+        error: params.get("bt_error") || null,
+        devices: JSON.parse(params.get("bt_devices")),
+      };
+    } catch (e) { /* ignore bad preview payload */ }
+  }
+  if (!inTauri && params.get("usb_devices")) {
+    try {
+      state.usbInfo = {
+        adb_found: params.get("adb_found") !== "0",
+        adb_path: null,
+        devices: JSON.parse(params.get("usb_devices")),
+        error: null,
+      };
+    } catch (e) { /* ignore bad preview payload */ }
+  }
+  if (!inTauri && params.get("debug") === "1") {
+    state.settings.debug_mode = true;
+    state.diagnostics = params.get("diagnostics") || "";
+  }
   state.updateDismissed = loadDismissedUpdate();
   /* Preview/screenshot only: a newer-release banner from the URL. */
   if (!inTauri && params.get("update")) {
@@ -1725,6 +1903,8 @@ function bindPriorityDrag() {
      */
     listen("transport-changed", async () => {
       await refreshTransportInfo();
+      if (state.screen === "pairing" && state.pairTab === "bluetooth")
+        await refreshBluetoothInfo(false);
       render();
     });
     listen("settings-updated", async (event) => {

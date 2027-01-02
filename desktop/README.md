@@ -27,8 +27,8 @@ npm run preview
 ## Layout
 
 - `src/` — vanilla JS/CSS frontend, no build step. UI text lives in
-  `src/i18n/<code>.json` (English and Bengali complete; the other 13
-  languages fall back to English for now, Arabic/Urdu render RTL).
+  `src/i18n/<code>.json` (all 15 languages complete; Arabic/Urdu
+  render RTL).
   `src/qrcode.js` is a vendored MIT-licensed QR generator; see its
   header.
 - `src-tauri/` — Rust shell: window, tray menu and the Tauri

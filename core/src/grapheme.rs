@@ -1,4 +1,5 @@
-//! Grapheme-cluster segmentation and the Live-mode text diff.
+//! Grapheme-cluster segmentation (chunking / size limits) and the
+//! Live-mode text diff, whose backspace unit is [`edit_units`].
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -34,8 +35,52 @@ pub fn grapheme_count(text: &str) -> usize {
     graphemes(text).len()
 }
 
-/// One Live-mode edit step: delete `backspaces` grapheme clusters before the
-/// cursor, then insert `text`.
+/// Split into Live-edit units: what one Backspace press in the target app
+/// (Chrome / Windows edit controls) actually deletes. That is one code
+/// point — a Bengali vowel sign or virama is its own unit, so টা -> টাই is
+/// a plain insert of ই and আমি -> আম is one backspace — except that an
+/// emoji sequence deletes as one: an emoji modifier, a variation
+/// selector, a ZWJ and the code point after it, and a regional-indicator
+/// pair all join the previous unit. The Kotlin `KeyboardDiff.editUnits`
+/// implements the identical rule; the two must never drift.
+pub fn edit_units(text: &str) -> Vec<&str> {
+    fn is_regional_indicator(c: char) -> bool {
+        ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
+    }
+    let mut out: Vec<&str> = Vec::new();
+    for (start, c) in text.char_indices() {
+        let cp = c as u32;
+        let join_prev = match out.last() {
+            None => false,
+            Some(prev) => {
+                (0x1F3FB..=0x1F3FF).contains(&cp) // emoji modifier (skin tone)
+                    || (0xFE00..=0xFE0F).contains(&cp) // variation selector
+                    || (0xE0100..=0xE01EF).contains(&cp) // variation selector supplement
+                    || c == '\u{200D}' // ZWJ joins the previous unit
+                    || prev.ends_with('\u{200D}') // ...and so does what follows it
+                    || (is_regional_indicator(c)
+                        && prev
+                            .chars()
+                            .rev()
+                            .take_while(|&p| is_regional_indicator(p))
+                            .count()
+                            % 2
+                            == 1)
+            }
+        };
+        if join_prev {
+            let prev = out.pop().unwrap();
+            let prev_start = prev.as_ptr() as usize - text.as_ptr() as usize;
+            out.push(&text[prev_start..start + c.len_utf8()]);
+        } else {
+            out.push(&text[start..start + c.len_utf8()]);
+        }
+    }
+    out
+}
+
+/// One Live-mode edit step: delete `backspaces` edit units (see
+/// [`edit_units`]) before the cursor, then insert `text`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextEdit {
     pub backspaces: u32,
@@ -48,7 +93,8 @@ impl TextEdit {
     }
 }
 
-/// Diff `old` -> `new` as a single edit at the cursor.
+/// Diff `old` -> `new` as a single edit at the cursor, counted in edit
+/// units so the backspaces match what the target app deletes per press.
 pub fn diff(old: &str, new: &str) -> TextEdit {
     if old == new {
         return TextEdit {
@@ -56,8 +102,8 @@ pub fn diff(old: &str, new: &str) -> TextEdit {
             text: String::new(),
         };
     }
-    let old_g = graphemes(old);
-    let new_g = graphemes(new);
+    let old_g = edit_units(old);
+    let new_g = edit_units(new);
     let mut prefix = 0;
     while prefix < old_g.len() && prefix < new_g.len() && old_g[prefix] == new_g[prefix] {
         prefix += 1;
@@ -69,11 +115,12 @@ pub fn diff(old: &str, new: &str) -> TextEdit {
     TextEdit { backspaces, text }
 }
 
-/// Apply an edit to a mirror string (desktop Live Input box + tests): pop
-/// `backspaces` grapheme clusters from the end, then append `text`.
+/// Apply an edit to a mirror string (desktop Live Input box, mock field,
+/// tests): pop `backspaces` edit units from the end — the same units the
+/// target app deletes per Backspace press — then append `text`.
 pub fn apply_edit(mirror: &mut String, backspaces: u32, text: &str) {
     for _ in 0..backspaces {
-        let clusters = graphemes(mirror);
+        let clusters = edit_units(mirror);
         match clusters.last() {
             Some(last) => {
                 let new_len = mirror.len() - last.len();
@@ -104,6 +151,30 @@ mod tests {
         let mut s = old.to_string();
         apply_edit(&mut s, edit.backspaces, &edit.text);
         s
+    }
+
+    /// The target app (Chrome textbox / Windows edit): one Backspace
+    /// deletes exactly one code point, never a whole grapheme cluster.
+    /// This is the model the diff must satisfy; the old grapheme diff
+    /// turned টা -> টাই into backspace + টাই, which landed as টটাই.
+    fn apply_target_app(old: &str, edit: &TextEdit) -> String {
+        let mut s = old.to_string();
+        for _ in 0..edit.backspaces {
+            s.pop();
+        }
+        s.push_str(&edit.text);
+        s
+    }
+
+    fn type_steps_target_app(steps: &[&str]) -> String {
+        let mut field = String::new();
+        let mut prev = "";
+        for step in steps {
+            field = apply_target_app(&field, &diff(prev, step));
+            assert_eq!(&field, step, "step {prev:?} -> {step:?}");
+            prev = step;
+        }
+        field
     }
 
     #[test]
@@ -148,9 +219,11 @@ mod tests {
             assert_eq!(pc, step);
             prev = step;
         }
-        // Conjunct forming: ক -> ক্ষ
+        // Conjunct forming: ক -> ক্ষ is a plain insert of virama + ষ; the
+        // target app would only delete ক itself if sent a backspace.
         let e = diff("ক", "ক্ষ");
-        assert_eq!(e.backspaces, 1);
+        assert_eq!(e.backspaces, 0);
+        assert_eq!(e.text, "্ষ");
         assert_eq!(apply("ক", &e), "ক্ষ");
         // Half-typed conjunct with trailing virama.
         let e = diff("ক্", "ক্ষ");
@@ -188,7 +261,8 @@ mod tests {
 
     #[test]
     fn diff_deletion_and_clear() {
-        assert_eq!(diff("আমি", "আম").backspaces, 1); // মি is one cluster
+        // One backspace deletes the ি code point only, leaving আম.
+        assert_eq!(diff("আমি", "আম").backspaces, 1);
         let e = diff("hello", "");
         assert_eq!(e.backspaces, 5);
         assert_eq!(apply("hello", &e), "");
@@ -222,11 +296,60 @@ mod tests {
     }
 
     #[test]
-    fn apply_edit_pops_whole_clusters() {
+    fn apply_edit_pops_edit_units() {
+        // One unit is one code point for Bengali: ক্ষ loses ষ only.
         let mut s = "আমি ক্ষ".to_string();
         apply_edit(&mut s, 1, "");
-        assert_eq!(s, "আমি ");
+        assert_eq!(s, "আমি ক্");
         apply_edit(&mut s, 99, "x"); // more backspaces than text: stops at empty
         assert_eq!(s, "x");
+        // ...but an emoji sequence is one unit and pops whole.
+        let mut s = "hi 👍🏽".to_string();
+        apply_edit(&mut s, 1, "");
+        assert_eq!(s, "hi ");
+        let mut s = "a🇧🇩".to_string();
+        apply_edit(&mut s, 1, "");
+        assert_eq!(s, "a");
+    }
+
+    #[test]
+    fn edit_units_split_code_points_but_join_emoji() {
+        assert_eq!(edit_units("টা"), vec!["ট", "া"]);
+        assert_eq!(edit_units("ক্ষ"), vec!["ক", "্", "ষ"]);
+        assert_eq!(edit_units("আমি"), vec!["আ", "ম", "ি"]);
+        assert_eq!(edit_units("👍🏽"), vec!["👍🏽"]); // skin-tone modifier
+        assert_eq!(edit_units("❤️"), vec!["❤️"]); // variation selector
+        assert_eq!(edit_units("👨‍👩‍👧‍👦"), vec!["👨‍👩‍👧‍👦"]); // ZWJ sequence
+        assert_eq!(edit_units("🇧🇩🇮🇳"), vec!["🇧🇩", "🇮🇳"]); // RI pairs
+        assert_eq!(edit_units("a👍b"), vec!["a", "👍", "b"]);
+    }
+
+    #[test]
+    fn typing_in_target_app_never_duplicates() {
+        // Sami's real test: the old grapheme diff landed টটাইপ here.
+        assert_eq!(type_steps_target_app(&["ট", "টা", "টাই", "টাইপ"]), "টাইপ");
+        // টা -> টাই is insert-only now.
+        let e = diff("টা", "টাই");
+        assert_eq!(e.backspaces, 0);
+        assert_eq!(e.text, "ই");
+        assert_eq!(type_steps_target_app(&["ক", "ক্", "ক্ষ"]), "ক্ষ");
+        assert_eq!(type_steps_target_app(&["লি", "লিখ", "লিখলে"]), "লিখলে");
+        assert_eq!(type_steps_target_app(&["ক", "কর", "করে"]), "করে");
+        // Voice revision: the tail word is replaced mid-stream.
+        assert_eq!(
+            type_steps_target_app(&["আমি বাজারে", "আমি বাজারে যাবো", "আমি বাজারে যাব", "আমি বাজারে যাব কাল"]),
+            "আমি বাজারে যাব কাল"
+        );
+        // Deleting back through vowel signs, one code point per press.
+        assert_eq!(type_steps_target_app(&["টাইপ", "টাই", "টা", "ট", ""]), "");
+    }
+
+    #[test]
+    fn diff_emoji_modifier_is_one_backspace() {
+        let e = diff("👍", "👍🏽");
+        assert_eq!(e.backspaces, 1);
+        assert_eq!(e.text, "👍🏽");
+        assert_eq!(apply_target_app("👍", &e), "👍🏽");
+        assert_eq!(apply("👍", &e), "👍🏽");
     }
 }

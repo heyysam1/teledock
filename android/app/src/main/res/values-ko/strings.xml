@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tele Dock</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">홈</string>
+    <string name="nav_pair">페어링</string>
+    <string name="nav_settings">설정</string>
+    <string name="action_back">뒤로</string>
+
+    <!-- Home -->
+    <string name="home_not_connected">연결 안 됨</string>
+    <string name="home_connected_to">%1$s에 연결됨</string>
+    <string name="home_connecting">연결 중…</string>
+    <string name="home_pair_hint">시작하려면 PC와 페어링하세요</string>
+    <string name="home_pair_button">PC와 페어링</string>
+    <string name="feature_keyboard">키보드</string>
+    <string name="feature_microphone">마이크</string>
+    <string name="feature_webcam">웹캠</string>
+    <string name="feature_off">꺼짐</string>
+    <string name="feature_on">켜짐</string>
+    <string name="feature_unavailable">연결 안 됨</string>
+    <string name="transport_wifi">Wi-Fi</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_usb">USB</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">PC와 페어링</string>
+    <string name="pair_scan_title">PC의 코드 스캔</string>
+    <string name="pair_scan_button">QR 코드 스캔</string>
+    <string name="pair_camera_needed">코드를 스캔하려면 카메라 권한이 필요합니다</string>
+    <string name="pair_camera_allow">카메라 허용</string>
+    <string name="pair_or_code">또는 6자리 코드 입력</string>
+    <string name="pair_code_hint">6자리 코드</string>
+    <string name="pair_connect">연결</string>
+    <string name="pair_connecting">연결 중…</string>
+    <string name="pair_found_pc">%1$s 찾음</string>
+    <string name="pair_confirm_fingerprint">이 코드가 PC와 일치하는지 확인: %1$s</string>
+    <string name="pair_failed">연결할 수 없습니다. 코드를 확인하고 다시 시도하세요.</string>
+    <string name="pair_code_incomplete">6자리 코드를 모두 입력하세요</string>
+    <string name="pair_qr_invalid">이 코드는 Tele Dock 페어링 코드가 아닙니다</string>
+    <string name="pair_usb_title">USB 케이블로 연결</string>
+    <string name="pair_usb_hint">휴대폰을 PC에 연결한 뒤 접속하세요</string>
+    <string name="pair_usb_button">USB로 연결</string>
+
+    <!-- Settings -->
+    <string name="settings_title">설정</string>
+    <string name="settings_my_pc">내 PC</string>
+    <string name="settings_no_pc">아직 페어링된 PC 없음</string>
+    <string name="settings_last_connected">마지막 연결 %1$s</string>
+    <string name="settings_permissions">권한</string>
+    <string name="permission_camera">카메라</string>
+    <string name="permission_notifications">알림</string>
+    <string name="permission_granted">허용됨</string>
+    <string name="permission_not_granted">허용 안 됨</string>
+    <string name="settings_connection_priority">연결 우선순위</string>
+    <string name="settings_move_up">위로 이동</string>
+    <string name="settings_move_down">아래로 이동</string>
+    <string name="settings_theme">테마</string>
+    <string name="theme_dark">어둡게</string>
+    <string name="theme_light">밝게</string>
+    <string name="settings_language">언어</string>
+    <string name="settings_auto_reconnect">자동 재연결</string>
+    <string name="settings_notifications">알림</string>
+    <string name="settings_haptic">햅틱 피드백</string>
+    <string name="settings_about">정보</string>
+    <string name="settings_version">버전 %1$s</string>
+    <string name="settings_check_updates">업데이트 확인</string>
+    <string name="settings_checking_updates">확인 중…</string>
+    <string name="settings_up_to_date">최신 버전입니다</string>
+    <string name="settings_update_failed">확인할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="update_available">Tele Dock %1$s 사용 가능</string>
+    <string name="update_download">다운로드</string>
+    <string name="update_dismiss">닫기</string>
+    <string name="update_downloading">업데이트 다운로드 중… %1$d%%</string>
+    <string name="update_downloading_indeterminate">업데이트 다운로드 중…</string>
+    <string name="update_retry">다운로드 다시 시도</string>
+    <string name="update_install_failed">업데이트를 다운로드할 수 없습니다. 다운로드를 눌러 다시 시도하세요.</string>
+    <string name="update_allow_install">Tele Dock이 업데이트를 설치하도록 허용한 뒤 다운로드를 다시 누르세요.</string>
+    <string name="settings_reset">설정 초기화</string>
+    <string name="settings_reset_confirm_title">설정을 초기화할까요?</string>
+    <string name="settings_reset_confirm_body">설정이 기본값으로 돌아갑니다. 페어링된 PC는 그대로 유지됩니다.</string>
+    <string name="action_cancel">취소</string>
+    <string name="action_reset">초기화</string>
+    <string name="pair_pc_ip">PC IP 주소</string>
+    <string name="pair_pc_ip_hint">PC의 페어링 코드 아래에 표시됩니다</string>
+    <string name="pair_port">포트</string>
+    <string name="pair_usb_steps">1. USB 케이블로 휴대폰을 PC에 연결\n2. 휴대폰 설정에서 USB 디버깅 켜기\n3. PC에서 USB 탭을 열고 시작 누르기\n4. 아래 USB로 연결 누르기. IP 주소는 필요 없습니다. 위 코드는 첫 페어링에만 씁니다</string>
+    <string name="pair_confirm_title">두 화면 확인</string>
+    <string name="pair_confirm_body">PC 코드: %1$s\n이 휴대폰: %2$s\nPC에 같은 코드가 표시될 때만 계속하세요.</string>
+    <string name="pair_confirm_yes">일치, 연결</string>
+    <string name="pair_confirm_expires">이 요청은 %1$d초 후 만료됩니다.</string>
+    <string name="home_reconnect">다시 연결</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_mode_live">실시간</string>
+    <string name="keyboard_mode_compose">작성 후 전송</string>
+    <string name="keyboard_send">보내기</string>
+    <string name="keyboard_clear_all">모두 지우기</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_tab">Tab</string>
+    <string name="keyboard_preview">미리보기</string>
+    <string name="keyboard_close_preview">미리보기 닫기</string>
+    <string name="keyboard_not_connected">연결 안 됨</string>
+    <string name="keyboard_error_not_claimed">키보드가 아직 연결되지 않았습니다</string>
+    <string name="keyboard_error_busy">다른 휴대폰이 키보드를 사용 중입니다</string>
+    <string name="keyboard_error_off">PC에서 키보드가 꺼져 있습니다</string>
+    <string name="keyboard_error_blocked_app">이 앱에서는 키보드를 사용할 수 없습니다</string>
+    <string name="keyboard_error_elevated">활성 창이 관리자 권한으로 실행 중입니다</string>
+    <string name="keyboard_error_inject_failed">그곳에 텍스트를 입력할 수 없습니다</string>
+    <string name="settings_keyboard">키보드</string>
+    <string name="settings_keyboard_mode">모드</string>
+    <string name="settings_newline">새 줄</string>
+    <string name="newline_enter">Enter</string>
+    <string name="newline_shift_enter">Shift + Enter</string>
+    <string name="settings_paste_long">긴 텍스트 붙여넣기</string>
+
+    <!-- Bluetooth / USB -->
+    <string name="pair_bluetooth_title">Bluetooth로 연결</string>
+    <string name="pair_bluetooth_hint">PC를 선택하고 연결하세요</string>
+    <string name="pair_bluetooth_steps">1. PC와 휴대폰에서 Bluetooth 켜기\n2. 아래에서 PC를 선택하거나 검색을 눌러 찾기\n3. PC에 표시된 코드를 입력하고 연결</string>
+    <string name="pair_bluetooth_off">Bluetooth 꺼짐</string>
+    <string name="pair_bluetooth_none">아직 Bluetooth 기기가 없습니다. 검색을 누르고 PC에서 Bluetooth가 켜져 있는지 확인하세요.</string>
+    <string name="pair_bluetooth_permission">Bluetooth 권한이 필요합니다</string>
+    <string name="pair_usb_connect">USB로 연결</string>
+    <string name="pair_bluetooth_search">검색</string>
+    <string name="pair_bluetooth_searching">검색 중…</string>
+    <string name="pair_bluetooth_paired">페어링됨</string>
+    <string name="pair_bluetooth_nearby">근처</string>
+    <string name="keyboard_service_channel">키보드 세션</string>
+    <string name="keyboard_service_title">키보드 연결됨</string>
+    <string name="keyboard_service_text">%1$s에 입력 중</string>
+    <string name="keyboard_resync">다시 보내기</string>
+    <string name="keyboard_error_partial">텍스트 일부가 입력되었습니다. PC를 확인하고 다시 보내세요.</string>
+    <string name="keyboard_error_not_sent">텍스트 일부가 전송되지 않았습니다</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">아직 아무것도 없습니다</string>
+    <string name="drop_empty_hint">PC로 메시지, 사진, 파일을 보내면 여기에 표시됩니다.</string>
+    <string name="drop_message_hint">메시지</string>
+    <string name="drop_attach">첨부</string>
+    <string name="drop_voice">음성</string>
+    <string name="drop_send">보내기</string>
+    <string name="drop_dictate">받아쓰기</string>
+    <string name="drop_voice_note">음성 메모</string>
+    <string name="drop_share">공유</string>
+    <string name="drop_save">저장</string>
+    <string name="drop_copy">복사</string>
+    <string name="drop_download">다운로드</string>
+    <string name="drop_delete">삭제</string>
+    <string name="drop_delete_title">이 항목을 삭제할까요?</string>
+    <string name="drop_delete_for_me">나에게서만 삭제</string>
+    <string name="drop_delete_for_everyone">모두에게서 삭제</string>
+    <string name="drop_more">더 많은 옵션</string>
+    <string name="drop_close">닫기</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">받아쓰기</string>
+    <string name="voice_stop">중지</string>
+    <string name="voice_auto">자동</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">듣는 중… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">기록 중…</string>
+    <string name="voice_download">음성 팩 다운로드 (약 75 MB, 한 번만)</string>
+    <string name="voice_downloading">%1$s 다운로드 중… %2$d%%</string>
+    <string name="voice_download_failed">다운로드 실패. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="voice_native_missing">이 빌드에는 아직 음성 받아쓰기가 없습니다</string>
+    <string name="voice_mic_needed">받아쓰기에는 마이크 권한이 필요합니다</string>
+    <string name="voice_failed">받아쓰기가 중단되었습니다. 다시 시도하세요.</string>
+    <string name="voice_hint">말하면 텍스트가 입력란과 PC로 들어갑니다. 오프라인에서도 됩니다.</string>
+</resources>
