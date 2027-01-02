@@ -319,15 +319,20 @@ test("renders even when fetch and backend settings both fail", async () => {
 const readDesktop = (rel) =>
   readFileSync(new URL(`../desktop/${rel}`, import.meta.url), "utf8");
 
-test("version 0.1.2 is in sync everywhere it is shown or shipped", () => {
+test("version 0.1.3 is in sync everywhere it is shown or shipped", () => {
   const conf = JSON.parse(readDesktop("src-tauri/tauri.conf.json"));
-  assert.equal(conf.version, "0.1.2");
-  assert.match(readDesktop("src-tauri/Cargo.toml"), /^version = "0\.1\.2"$/m);
-  assert.equal(JSON.parse(readDesktop("package.json")).version, "0.1.2");
-  assert.match(appJs, /const APP_VERSION = "0\.1\.2";/);
-  assert.match(readDesktop("src/boot.js"), /BOOT_VERSION = "0\.1\.2"/);
-  assert.match(readDesktop("src/index.html"), /<title>Tele Dock 0\.1\.2<\/title>/);
-  assert.match(conf.app.windows[0].title, /0\.1\.2/);
+  assert.equal(conf.version, "0.1.3");
+  assert.match(readDesktop("src-tauri/Cargo.toml"), /^version = "0\.1\.3"$/m);
+  assert.equal(JSON.parse(readDesktop("package.json")).version, "0.1.3");
+  assert.match(appJs, /const APP_VERSION = "0\.1\.3";/);
+  assert.match(readDesktop("src/boot.js"), /BOOT_VERSION = "0\.1\.3"/);
+  assert.match(readDesktop("src/index.html"), /<title>Tele Dock 0\.1\.3<\/title>/);
+  assert.match(conf.app.windows[0].title, /0\.1\.3/);
+  const readApp = (rel) =>
+    readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+  assert.match(readApp("core/Cargo.toml"), /^version = "0\.1\.3"$/m);
+  assert.match(readApp("android/app/build.gradle.kts"), /versionName = "0\.1\.3"/);
+  assert.match(readApp("android/app/build.gradle.kts"), /versionCode = 4/);
 });
 
 test("window starts visible with matching background; nsis icons set", () => {
@@ -393,7 +398,7 @@ test("boot.js paints a loading line and polyfills structuredClone", () => {
   const { sandbox, body, invokes } = loadBoot();
   assert.equal(body.children[0].id, "boot-overlay");
   assert.match(body.children[0].textContent, /Loading/);
-  assert.match(body.children[0].textContent, /0\.1\.2/);
+  assert.match(body.children[0].textContent, /0\.1\.3/);
   // The polyfill app.js depends on at top level.
   assert.equal(typeof sandbox.window.structuredClone, "function");
   assert.equal(

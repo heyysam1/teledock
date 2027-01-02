@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The icon is the orange circle alone: the foreground carries the circle
-     inside the safe zone and the background is transparent, so no black
-     shows in the corners of squircle or rounded-square launcher masks. -->
+<!-- Full-bleed icon: the background is the orange gradient covering the
+     whole square and the foreground is the sailboat alone, sized to the
+     66dp safe-zone circle. Circle, squircle and rounded-square launcher
+     masks therefore never reveal a transparent or black corner and
+     never clip the boat. Regenerate with tools/make-icons.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/transparent" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

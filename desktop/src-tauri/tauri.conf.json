@@ -11,7 +11,7 @@
         "height": 640,
         "label": "main",
         "resizable": false,
-        "title": "Tele Dock 0.1.2",
+        "title": "Tele Dock 0.1.3",
         "visible": true,
         "width": 440
       }
@@ -44,5 +44,5 @@
   },
   "identifier": "com.teledock.desktop",
   "productName": "Tele Dock",
-  "version": "0.1.2"
+  "version": "0.1.3"
 }

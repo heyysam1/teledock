@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var BOOT_VERSION = "0.1.2";
+  var BOOT_VERSION = "0.1.3";
   var LOG_PATH = "%APPDATA%\\com.teledock.desktop\\logs\\startup.log";
   var SCRIPTS = ["i18n-en.js", "qrcode.js", "app.js"];
   var booted = false;

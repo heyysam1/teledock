@@ -4,7 +4,7 @@ window.__TELE_DOCK_APP_STARTED__ = true;
 
 /* Tele Dock desktop frontend (vanilla). All UI text comes from i18n/*.json. */
 
-const APP_VERSION = "0.1.2";
+const APP_VERSION = "0.1.3";
 const LANGS = [
   { code: "en", rtl: false }, { code: "bn", rtl: false }, { code: "hi", rtl: false },
   { code: "ur", rtl: true }, { code: "ar", rtl: true }, { code: "es", rtl: false },

@@ -13,8 +13,8 @@ android {
         applicationId = "com.teledock.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         // All 15 UI languages are declared; en + bn are translated, the rest
         // fall back to English resources.
         resourceConfigurations += listOf(

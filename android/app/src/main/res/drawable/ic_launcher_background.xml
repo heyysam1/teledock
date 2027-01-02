@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon background: the logo's orange gradient filling the
+     whole square, top-left #FC741E to bottom-right #E62C1D (angle 315).
+     Full-bleed on purpose: a transparent background let some launchers
+     show black in the corners outside the old orange circle. Colours
+     match GRADIENT_START / GRADIENT_END in tools/make-icons.py. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:startColor="#FC741E"
+        android:endColor="#E62C1D"
+        android:type="linear" />
+</shape>

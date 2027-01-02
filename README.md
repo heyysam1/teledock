@@ -175,12 +175,17 @@ Releases are built by the **Build** workflow. A plain push to
 `main` only produces test artifacts; a release is published when a
 version tag is pushed, or when the workflow is run manually:
 
-1. Bump the version in `desktop/src-tauri/tauri.conf.json`,
-   `desktop/package.json`, and `android/app/build.gradle.kts`
-   (`versionName`, and `versionCode` by one), and push to `main`.
-2. Either push a tag — `git tag v0.1.2 && git push origin v0.1.2` —
+1. Bump the version everywhere it is shown or shipped:
+   `desktop/src-tauri/tauri.conf.json` (version and window title),
+   `desktop/package.json`, `desktop/src-tauri/Cargo.toml`,
+   `core/Cargo.toml`, `desktop/src/index.html`, `desktop/src/app.js`,
+   `desktop/src/boot.js`, and `android/app/build.gradle.kts`
+   (`versionName`, and `versionCode` by one). The version-sync test in
+   `tests/desktop-ui.test.mjs` fails if any of these is missed; update
+   it to the new version too. Then push to `main`.
+2. Either push a tag — `git tag v0.1.3 && git push origin v0.1.3` —
    or open **Actions → Build → Run workflow** and enter the version
-   (`0.1.2`); the tag is created for you.
+   (`0.1.3`); the tag is created for you.
 3. The workflow builds Windows and Android, then publishes a GitHub
    release named after the tag with the setup exe, portable exe,
    APK and an all-in-one zip attached as direct downloads. A version
