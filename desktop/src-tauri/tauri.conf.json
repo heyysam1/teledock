@@ -47,7 +47,7 @@
   "version": "0.1.3",
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA1MjFEMEZFMEY3NDNFRTIKUldUaVBuUVAvdEFoQlNBVVAwSnM5NnowVXVDc0JYcE05cEk2YlEzQnc4aHNCbDk1T0oyQ1dNUWkK",
       "endpoints": [
         "https://github.com/heyysam1/teledock/releases/latest/download/latest.json"
       ],
