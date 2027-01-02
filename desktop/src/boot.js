@@ -17,7 +17,7 @@
 
   var BOOT_VERSION = "0.1.3";
   var LOG_PATH = "%APPDATA%\\com.teledock.desktop\\logs\\startup.log";
-  var SCRIPTS = ["i18n-en.js", "qrcode.js", "app.js"];
+  var SCRIPTS = ["i18n-en.js", "qrcode.js", "update.js", "app.js"];
   var booted = false;
   var overlay = null;
   var pendingLogs = [];

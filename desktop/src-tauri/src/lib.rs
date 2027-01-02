@@ -16,7 +16,7 @@ use tele_dock_core::keyboard::codes;
 use tele_dock_core::pairing::fingerprint_short_from_hex;
 use tele_dock_core::protocol::{
     AckPayload, ConnectionStatePayload, ErrorPayload, FeatureStatePayload, HelloPayload,
-    MessageType, PingPayload, PROTOCOL_VERSION,
+    KeyboardSetTextPayload, MessageType, PingPayload, PROTOCOL_VERSION,
 };
 use tele_dock_core::settings::{Language, Settings};
 use tele_dock_core::storage::{PairedDevice, Store};
@@ -108,10 +108,15 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 
 #[tauri::command]
 fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    let mode_changed = state.server.settings().keyboard_mode != settings.keyboard_mode;
     state
         .server
         .update_settings(settings)
         .map_err(|e| e.to_string())?;
+    if mode_changed {
+        // The phone re-baselines on mode switch; no held diff will come.
+        state.hub.clear_mirror_shadow();
+    }
     push_settings(&state.writers, &state.server.settings());
     Ok(())
 }
@@ -213,19 +218,36 @@ fn set_keyboard_feature(
     state: State<'_, AppState>,
     on: bool,
 ) -> Result<bool, String> {
-    let device_id = state
-        .keyboard
-        .lock()
-        .unwrap()
-        .device_id
-        .clone()
-        .ok_or_else(|| "no phone connected".to_string())?;
+    let (device_id, session_id) = {
+        let keyboard = state.keyboard.lock().unwrap();
+        (
+            keyboard
+                .device_id
+                .clone()
+                .ok_or_else(|| "no phone connected".to_string())?,
+            keyboard.session_id,
+        )
+    };
     let value = state
         .server
         .set_device_feature(&device_id, "keyboard", on)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "unknown device".to_string())?;
-    if !on {
+    if on {
+        // Enabling from the desktop must also claim the keyboard slot for
+        // the connected phone. Without this, a phone whose earlier claim
+        // was rejected (feature was off) stayed unclaimed after the toggle
+        // until its keyboard screen was re-entered, so text never arrived
+        // even though the desktop showed the feature on.
+        claim_keyboard_in_background(
+            &state.server,
+            &state.hub,
+            &state.queue,
+            &device_id,
+            session_id,
+            false,
+        );
+    } else {
         // Release as a queue barrier (session 0 = desktop-forced), never
         // directly on the hub: queued edits ahead of it are decided in wire
         // order.
@@ -248,6 +270,54 @@ fn set_keyboard_feature(
     emit_keyboard_state(&app, &state.hub, &state.keyboard, &state.bluetooth);
     refresh_connection_ui(&app, &state.server);
     Ok(value)
+}
+
+/// Desktop Live Input box edit: Clear All (empty text), deleting a
+/// selection, or paste. The replacement goes to the phone box; in Live
+/// mode the phone holds the diff until its next local edit, because Tele
+/// Dock is the foreground window right now and an immediate injection
+/// would land here instead of the target app. The mirror updates at once
+/// (hub shadow reconciles the held diff when it lands).
+#[tauri::command]
+fn set_keyboard_text(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<(), String> {
+    if tele_dock_core::grapheme::grapheme_count(&text) > 4000 {
+        return Err("text too long".into());
+    }
+    // A capped mirror no longer equals the phone box; an edit derived
+    // from it would truncate the box. Clear All stays safe.
+    if state.hub.mirror_capped() && !text.is_empty() {
+        return Err("mirror truncated".into());
+    }
+    let device_id = {
+        let keyboard = state.keyboard.lock().unwrap();
+        if keyboard.connected {
+            keyboard.device_id.clone()
+        } else {
+            None
+        }
+    };
+    let live = matches!(
+        state.server.settings().keyboard_mode,
+        tele_dock_core::settings::KeyboardMode::Live
+    );
+    if let Some(device_id) = device_id {
+        let mut writers = state.writers.lock().unwrap();
+        if let Some((_, writer)) = writers.get_mut(&device_id) {
+            writer
+                .send_payload(
+                    MessageType::KeyboardSetText,
+                    &KeyboardSetTextPayload { text: text.clone() },
+                )
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    state.hub.set_mirror(&text, live);
+    emit_keyboard_state(&app, &state.hub, &state.keyboard, &state.bluetooth);
+    Ok(())
 }
 
 fn mode_str(settings: &Settings) -> &'static str {
@@ -389,6 +459,145 @@ fn frontend_log(app: tauri::AppHandle, level: String, message: String) {
     startup_log(&format!("frontend[{level}]: {message}"));
 }
 
+/// Only this repo's release pages may be opened from the update
+/// banner. The URL arrives from the GitHub API via the frontend, so it
+/// is re-checked here: exact prefix, and a character set with nothing
+/// a shell could act on (no spaces, quotes, &, %, ^, ...).
+fn is_release_url(url: &str) -> bool {
+    const PREFIX: &str = "https://github.com/heyysam1/teledock/releases/";
+    let Some(rest) = url.strip_prefix(PREFIX) else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~' | '/' | '+')
+        })
+}
+
+/// Open a Tele Dock release page in the user's browser (update banner
+/// Download). The webview itself never navigates away from the app.
+#[tauri::command]
+fn open_release_page(url: String) -> Result<(), String> {
+    if !is_release_url(&url) {
+        return Err("not a Tele Dock release page".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    let spawned = std::process::Command::new("cmd")
+        .args(["/C", "start", "", &url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let spawned = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let spawned = std::process::Command::new("xdg-open").arg(&url).spawn();
+    spawned.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Download and install the signed update named by latest.json on the
+/// latest GitHub release (Tauri updater). Returns false when the
+/// updater finds nothing newer; errors when it cannot run at all —
+/// most importantly until the signing keypair exists and a signed
+/// release is published, because signature verification against
+/// plugins.updater.pubkey cannot be disabled. The frontend then falls
+/// back to opening the release page. Progress is emitted as whole
+/// percents on "update-progress".
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<bool, String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri_plugin_updater::UpdaterExt;
+
+    static INSTALLING: AtomicBool = AtomicBool::new(false);
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("update already downloading".to_string());
+    }
+    let result = async {
+        let updater = app.updater().map_err(|e| e.to_string())?;
+        let Some(update) = updater.check().await.map_err(|e| e.to_string())?
+        else {
+            return Ok(false);
+        };
+        startup_log(&format!(
+            "updater: downloading signed update {}",
+            update.version
+        ));
+        let progress_app = app.clone();
+        let mut downloaded: u64 = 0;
+        let mut last_percent: u64 = u64::MAX;
+        update
+            .download_and_install(
+                move |chunk_length, content_length| {
+                    downloaded += chunk_length as u64;
+                    if let Some(total) = content_length {
+                        if total > 0 {
+                            let percent =
+                                (downloaded.saturating_mul(100) / total).min(100);
+                            if percent != last_percent {
+                                last_percent = percent;
+                                let _ = progress_app
+                                    .emit("update-progress", percent);
+                            }
+                        }
+                    }
+                },
+                || {
+                    startup_log("updater: download finished, installing");
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        startup_log("updater: update installed");
+        // Windows: the installer has already taken over and this
+        // process is about to exit. Elsewhere, restart into the new
+        // version ourselves.
+        #[cfg(not(target_os = "windows"))]
+        app.restart();
+        Ok(true)
+    }
+    .await;
+    INSTALLING.store(false, Ordering::SeqCst);
+    if let Err(error) = &result {
+        startup_log(&format!("updater: install failed: {error}"));
+    }
+    result
+}
+
+#[cfg(test)]
+mod release_url_tests {
+    use super::is_release_url;
+
+    #[test]
+    fn accepts_only_this_repos_release_pages() {
+        assert!(is_release_url(
+            "https://github.com/heyysam1/teledock/releases/tag/v0.1.4"
+        ));
+        assert!(is_release_url(
+            "https://github.com/heyysam1/teledock/releases/latest"
+        ));
+        assert!(!is_release_url(
+            "https://github.com/heyysam1/teledock/releases/"
+        ));
+        assert!(!is_release_url(
+            "https://github.com/someone-else/teledock/releases/tag/v9"
+        ));
+        assert!(!is_release_url(
+            "https://github.com/heyysam1/teledock/issues/1"
+        ));
+        assert!(!is_release_url("http://github.com/heyysam1/teledock/releases/latest"));
+    }
+
+    #[test]
+    fn rejects_shell_metacharacters() {
+        for bad in [
+            "https://github.com/heyysam1/teledock/releases/tag/v1&calc",
+            "https://github.com/heyysam1/teledock/releases/tag/v1%PATH%",
+            "https://github.com/heyysam1/teledock/releases/tag/v1^calc",
+            "https://github.com/heyysam1/teledock/releases/tag/v1 calc",
+            "https://github.com/heyysam1/teledock/releases/tag/v1\"calc",
+        ] {
+            assert!(!is_release_url(bad), "{bad}");
+        }
+    }
+}
+
 /// app.js rendered its first frame. Log it (proof the UI is alive) and make
 /// sure the window is actually shown, unless the user asked for a
 /// minimized launch.
@@ -481,6 +690,27 @@ fn keyboard_ctx(server: &Arc<DesktopServer>, device_id: &str, session_id: u64) -
     }
 }
 
+/// Desktop wiring for the background keyboard claim (policy in core
+/// `submit_background_claim`): claim on session connect and on feature
+/// enable, so the keyboard works on any desktop page and in the tray,
+/// without the Keyboard page being open.
+fn claim_keyboard_in_background(
+    server: &Arc<DesktopServer>,
+    hub: &KeyboardHub,
+    queue: &Arc<KeyboardQueue>,
+    device_id: &str,
+    session_id: u64,
+    only_if_free: bool,
+) -> bool {
+    tele_dock_core::submit_background_claim(
+        hub,
+        queue,
+        keyboard_ctx(server, device_id, session_id),
+        server.device_feature(device_id, "keyboard"),
+        only_if_free,
+    )
+}
+
 /// One authenticated phone session: hello, ping/pong latency, settings_sync,
 /// feature_state, and keyboard messages into the ordered injection queue (ack
 /// only after injection).
@@ -523,6 +753,10 @@ fn serve_session(
     }
     refresh_connection_ui(&app, &server);
     emit_keyboard_state(&app, &hub, &keyboard, &bluetooth);
+    // Background claim: the keyboard works from connect, on any desktop
+    // page and in the tray, without the desktop Keyboard page being open
+    // and without waiting for the phone's keyboard-screen claim.
+    claim_keyboard_in_background(&server, &hub, &queue, &device_id, session_id, true);
 
     let (mut reader, mut writer) = session.split();
 
@@ -604,13 +838,21 @@ fn serve_session(
                 Ok(0)
             }
             MessageType::SettingsSync => match env.payload_as::<Settings>() {
-                Ok(remote) => match server.merge_remote_settings(&remote) {
-                    Ok(merged) => {
-                        let _ = app.emit("settings-updated", merged.clone());
-                        writer.send_payload(MessageType::SettingsSync, &merged)
+                Ok(remote) => {
+                    let mode_before = server.settings().keyboard_mode;
+                    match server.merge_remote_settings(&remote) {
+                        Ok(merged) => {
+                            if merged.keyboard_mode != mode_before {
+                                // Phone re-baselined on mode switch; a held
+                                // desktop-edit diff will never come.
+                                hub.clear_mirror_shadow();
+                            }
+                            let _ = app.emit("settings-updated", merged.clone());
+                            writer.send_payload(MessageType::SettingsSync, &merged)
+                        }
+                        Err(e) => Err(e),
                     }
-                    Err(e) => Err(e),
-                },
+                }
                 Err(e) => Err(e),
             },
             MessageType::FeatureState => {
@@ -782,6 +1024,7 @@ pub fn run() {
         default_hook(info);
     }));
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_page_load(|_window, payload| {
             startup_log(&format!(
                 "page load {:?}: {}",
@@ -880,9 +1123,13 @@ pub fn run() {
                                     );
                                 }
                             }
-                            // Surface injection failures on the desktop
-                            // screen too (elevated window, ).
-                            show_main(&app_handle);
+                            // Never raise/focus the desktop window for a
+                            // keyboard rejection: the user is typing into
+                            // another app, and stealing its cursor makes
+                            // later text land in Tele Dock instead (the
+                            // "open the Keyboard page first" ritual). The
+                            // error already reaches the phone above and the
+                            // desktop UI state via emit_keyboard_state.
                         }
                         KeyboardOutcome::Claimed => {
                             // Confirm the claim to the claiming session only;
@@ -1176,10 +1423,13 @@ pub fn run() {
             respond_pairing,
             get_keyboard_state,
             set_keyboard_feature,
+            set_keyboard_text,
             get_transport_info,
             retry_bluetooth,
             frontend_log,
-            frontend_ready
+            frontend_ready,
+            open_release_page,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tele Dock");
@@ -1188,7 +1438,38 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tele_dock_core::{DesktopServer, PhoneClient, Store};
+    use tele_dock_core::protocol::Envelope;
+    use tele_dock_core::{DesktopServer, MockInjector, PhoneClient, Store};
+
+    /// Paired server + device id, for the background-claim tests.
+    fn paired_server(tag: &str) -> (Arc<DesktopServer>, String) {
+        let dir = std::env::temp_dir().join(format!(
+            "tele-dock-desktop-test-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::load(&dir.join("store.json"), "Test-PC").unwrap();
+        let server = Arc::new(DesktopServer::bind("127.0.0.1:0", store).unwrap());
+        let qr = server.start_pairing("127.0.0.1");
+        let accept = {
+            let server = server.clone();
+            std::thread::spawn(move || server.accept_one())
+        };
+        let phone = PhoneClient::new("Mock Phone").unwrap();
+        let _client = phone.pair_with_qr(&qr).unwrap();
+        let desktop = accept.join().unwrap().unwrap();
+        (server, desktop.peer_id.clone().unwrap())
+    }
+
+    fn outcome_queue(hub: &KeyboardHub) -> (Arc<KeyboardQueue>, mpsc::Receiver<KeyboardOutcome>) {
+        let (tx, outcomes) = mpsc::channel();
+        let receiver = KeyboardReceiver::new(hub.clone(), MockInjector::new());
+        let queue = Arc::new(KeyboardQueue::spawn(receiver, move |_ctx, outcome| {
+            let _ = tx.send(outcome);
+        }));
+        (queue, outcomes)
+    }
 
     #[test]
     fn settings_push_reaches_connected_phone() {
@@ -1221,5 +1502,71 @@ mod tests {
             received.keyboard_mode,
             tele_dock_core::settings::KeyboardMode::Compose
         );
+    }
+
+    // Background keyboard: connecting claims the slot from the desktop, so
+    // phone text lands without the desktop Keyboard page being open and
+    // without the phone's keyboard-screen claim ever being sent.
+    #[test]
+    fn background_claim_on_connect_lets_text_land_without_phone_claim() {
+        let (server, device_id) = paired_server("bg-claim");
+        let hub = KeyboardHub::new();
+        let (queue, outcomes) = outcome_queue(&hub);
+        assert!(claim_keyboard_in_background(
+            &server, &hub, &queue, &device_id, 7, true
+        ));
+        assert_eq!(outcomes.recv().unwrap(), KeyboardOutcome::Claimed);
+        assert_eq!(hub.owner().as_deref(), Some(device_id.as_str()));
+        // No phone feature_state claim was sent; the text still injects.
+        queue
+            .submit(
+                Envelope::new(
+                    MessageType::TextInsert,
+                    1,
+                    serde_json::json!({"text": "আমি"}),
+                ),
+                keyboard_ctx(&server, &device_id, 7),
+            )
+            .unwrap();
+        assert_eq!(
+            outcomes.recv().unwrap(),
+            KeyboardOutcome::Applied { seq: 1 }
+        );
+        assert_eq!(hub.mirror(), "আমি");
+    }
+
+    #[test]
+    fn background_claim_skips_feature_off_and_other_owner() {
+        let (server, device_id) = paired_server("bg-claim-off");
+        let hub = KeyboardHub::new();
+        let (queue, outcomes) = outcome_queue(&hub);
+        // Feature off on the desktop: no claim is queued at connect.
+        server
+            .set_device_feature(&device_id, "keyboard", false)
+            .unwrap();
+        assert!(!claim_keyboard_in_background(
+            &server, &hub, &queue, &device_id, 7, true
+        ));
+        assert_eq!(hub.owner(), None);
+        // Feature back on (the desktop toggle path claims explicitly), but
+        // another phone already owns the slot: connect must not queue a
+        // claim, and the explicit enable must not steal it either.
+        server
+            .set_device_feature(&device_id, "keyboard", true)
+            .unwrap();
+        hub.claim("other-phone").unwrap();
+        assert!(!claim_keyboard_in_background(
+            &server, &hub, &queue, &device_id, 7, true
+        ));
+        assert!(claim_keyboard_in_background(
+            &server, &hub, &queue, &device_id, 7, false
+        ));
+        match outcomes.recv().unwrap() {
+            KeyboardOutcome::ClaimRejected { code, .. } => {
+                assert_eq!(code, codes::KEYBOARD_BUSY)
+            }
+            other => panic!("expected busy rejection, got {other:?}"),
+        }
+        assert_eq!(hub.owner().as_deref(), Some("other-phone"));
     }
 }

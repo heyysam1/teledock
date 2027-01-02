@@ -210,8 +210,11 @@ impl Default for WebcamSettings {
 #[serde(default)]
 pub struct Settings {
     pub schema_version: u32,
-    // Shared (sync)
+    // Device-only: each device keeps its own theme; sync never overwrites
+    // it (see merge_remote_at), and changing it does not bump the shared
+    // stamp. The field stays in the payload so old/new versions round-trip.
     pub theme: Theme,
+    // Shared (sync)
     pub language: Language,
     #[serde(default = "default_true")]
     pub auto_reconnect: bool,
@@ -298,8 +301,8 @@ impl Settings {
 
     /// True when every shared (syncing) field matches `other`.
     pub fn shared_fields_equal(&self, other: &Settings) -> bool {
-        self.theme == other.theme
-            && self.language == other.language
+        // Theme is device-only, deliberately not compared here.
+        self.language == other.language
             && self.auto_reconnect == other.auto_reconnect
             && self.notifications == other.notifications
             && self.keyboard_mode == other.keyboard_mode
@@ -356,6 +359,7 @@ impl Settings {
             merged.shared_updated_at = Some(remote_shared);
             merged.updated_at = self.updated_at.max(remote.updated_at.min(now));
             // Device-only fields stay local, whatever the remote sent.
+            merged.theme = self.theme;
             merged.haptic_feedback = self.haptic_feedback;
             merged.start_with_windows = self.start_with_windows;
             merged.minimize_to_tray = self.minimize_to_tray;
@@ -424,7 +428,9 @@ mod tests {
             ..Default::default()
         };
         assert!(local.merge_remote(&remote));
-        assert_eq!(local.theme, Theme::Light);
+        // Theme is device-only: the phone's light theme must not flip the
+        // desktop, while shared fields (language) still sync.
+        assert_eq!(local.theme, Theme::Dark);
         assert_eq!(local.language, Language::Bn);
         assert_eq!(local.updated_at, 200);
         // Device-only intact
@@ -432,6 +438,50 @@ mod tests {
         assert!(!local.minimize_to_tray);
         assert_eq!(local.active_mic_preset_id, "podcast");
         assert!(!local.haptic_feedback);
+    }
+
+    #[test]
+    fn theme_is_device_only_and_never_syncs() {
+        // Newer remote with the opposite theme: shared fields follow the
+        // remote, the local theme stays — in both directions.
+        let mut desktop = Settings {
+            theme: Theme::Dark,
+            updated_at: 100,
+            shared_updated_at: Some(100),
+            ..Default::default()
+        };
+        let phone = Settings {
+            theme: Theme::Light,
+            language: Language::Bn,
+            updated_at: 200,
+            shared_updated_at: Some(200),
+            updated_by: UpdatedBy::Android,
+            ..Default::default()
+        };
+        assert!(desktop.merge_remote(&phone));
+        assert_eq!(desktop.theme, Theme::Dark);
+        assert_eq!(desktop.language, Language::Bn);
+
+        let mut phone_local = phone.clone();
+        let desktop_newer = Settings {
+            theme: Theme::Dark,
+            language: Language::En,
+            updated_at: 300,
+            shared_updated_at: Some(300),
+            ..Default::default()
+        };
+        assert!(phone_local.merge_remote(&desktop_newer));
+        assert_eq!(phone_local.theme, Theme::Light);
+        assert_eq!(phone_local.language, Language::En);
+
+        // A theme-only difference is not a shared change, so it must not
+        // count towards bumping the shared stamp.
+        let dark = Settings::default();
+        let light = Settings {
+            theme: Theme::Light,
+            ..Default::default()
+        };
+        assert!(dark.shared_fields_equal(&light));
     }
 
     #[test]

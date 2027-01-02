@@ -120,7 +120,12 @@ class ProtocolTest {
     @Test
     fun settingsSyncRoundTripAndMerge() {
         val local = Settings(theme = ThemeMode.DARK, hapticFeedback = false, updatedAt = 100)
-        val remote = Settings(theme = ThemeMode.LIGHT, hapticFeedback = true, updatedAt = 200)
+        val remote = Settings(
+            theme = ThemeMode.LIGHT,
+            language = AppLanguage.BENGALI,
+            hapticFeedback = true,
+            updatedAt = 200
+        )
         // Canonical: settings_sync payload is the Settings object itself.
         val envelope = envelopeOf(
             MessageType.SETTINGS_SYNC, seq = 1, payload = remote
@@ -128,7 +133,10 @@ class ProtocolTest {
         val decoded = EnvelopeCodec.decode(EnvelopeCodec.encode(envelope))
             .payloadAs<Settings>()
         val merged = local.mergedWith(decoded)
-        assertEquals(ThemeMode.LIGHT, merged.theme)
+        // Theme is device-only: the PC's light theme must not flip the
+        // phone, while shared fields (language) still sync.
+        assertEquals(ThemeMode.DARK, merged.theme)
+        assertEquals(AppLanguage.BENGALI, merged.language)
         // Device-only field is never overwritten by sync.
         assertFalse(merged.hapticFeedback)
         // Older remote loses.
@@ -217,6 +225,7 @@ class ProtocolTest {
         // only + unknown fields survive.
         val remote = Settings(
             theme = ThemeMode.LIGHT,
+            language = AppLanguage.BENGALI,
             hapticFeedback = true,
             keyboardPerAppEnabled = false,
             updatedAt = now + 10_000_000_000L,
@@ -225,7 +234,9 @@ class ProtocolTest {
             it.copy(microphone = it.microphone.copy(gainDb = 99.0), webcam = it.webcam.copy(fps = 24))
         }
         val merged = local.mergedWith(remote, nowMs = now)
-        assertEquals(ThemeMode.LIGHT, merged.theme)
+        // Theme stays local (dark); shared language follows the remote.
+        assertEquals(ThemeMode.DARK, merged.theme)
+        assertEquals(AppLanguage.BENGALI, merged.language)
         assertFalse(merged.hapticFeedback)
         assertTrue(merged.keyboardPerAppEnabled)
         assertEquals(now, merged.effectiveSharedUpdatedAt)
@@ -294,13 +305,22 @@ class ProtocolTest {
         assertEquals(AppLanguage.BENGALI, reset.language) // desktop keeps language
         assertTrue(reset.hapticFeedback)
         assertEquals(1_000L, reset.updatedAt)
-        // A shared field changed, so the shared stamp moves and the reset
-        // wins the next sync against the PC's older snapshot.
-        assertEquals(1_000L, reset.effectiveSharedUpdatedAt)
+        // Only device-only fields changed (theme, haptic; language is kept),
+        // so the shared stamp does not move.
+        assertEquals(500L, reset.effectiveSharedUpdatedAt)
         assertEquals(UpdatedBy.ANDROID, reset.updatedBy)
         assertEquals(Settings.CURRENT_SCHEMA_VERSION, reset.schemaVersion)
-        val pcOlder = Settings(theme = ThemeMode.LIGHT, updatedAt = 500, sharedUpdatedAt = 500)
-        assertEquals(ThemeMode.DARK, reset.mergedWith(pcOlder, nowMs = 2_000).theme)
+        // Even a newer PC snapshot cannot overwrite the phone's theme,
+        // while its shared fields still win.
+        val pcNewer = Settings(
+            theme = ThemeMode.LIGHT,
+            language = AppLanguage.ENGLISH,
+            updatedAt = 1_500,
+            sharedUpdatedAt = 1_500
+        )
+        val merged = reset.mergedWith(pcNewer, nowMs = 2_000)
+        assertEquals(ThemeMode.DARK, merged.theme)
+        assertEquals(AppLanguage.ENGLISH, merged.language)
 
         // Reset with shared fields already at defaults: updated_at moves, the
         // shared stamp is kept (not dropped to zero).
@@ -316,12 +336,42 @@ class ProtocolTest {
         val remote = Settings(
             schemaVersion = 99,
             theme = ThemeMode.LIGHT,
+            language = AppLanguage.BENGALI,
             updatedAt = 200,
             sharedUpdatedAt = 200
         )
         val merged = local.mergedWith(remote, nowMs = 1_000)
-        assertEquals(ThemeMode.LIGHT, merged.theme)
+        // Theme is device-only; shared language still syncs.
+        assertEquals(ThemeMode.DARK, merged.theme)
+        assertEquals(AppLanguage.BENGALI, merged.language)
         // Like the Rust merge: result is written in this version's schema.
         assertEquals(Settings.CURRENT_SCHEMA_VERSION, merged.schemaVersion)
+    }
+
+    @Test
+    fun themeIsDeviceOnlyAndNeverSyncs() {
+        // Phone light, PC dark with a newer shared change: shared fields
+        // follow the PC, the phone keeps its own theme.
+        val phone = Settings(
+            theme = ThemeMode.LIGHT,
+            updatedAt = 100,
+            sharedUpdatedAt = 100
+        )
+        val pc = Settings(
+            theme = ThemeMode.DARK,
+            language = AppLanguage.BENGALI,
+            updatedAt = 200,
+            sharedUpdatedAt = 200
+        )
+        val merged = phone.mergedWith(pc, nowMs = 1_000)
+        assertEquals(ThemeMode.LIGHT, merged.theme)
+        assertEquals(AppLanguage.BENGALI, merged.language)
+
+        // A theme-only difference is not a shared change, so it must not
+        // bump the shared stamp (applySettings derives it from this).
+        assertTrue(
+            Settings(theme = ThemeMode.DARK)
+                .sharedFieldsEqual(Settings(theme = ThemeMode.LIGHT))
+        )
     }
 }

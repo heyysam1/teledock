@@ -15,6 +15,7 @@ import com.teledock.app.protocol.RateLimiter
 import com.teledock.app.protocol.KeyboardMessage
 import com.teledock.app.protocol.KeyboardSendGate
 import com.teledock.app.protocol.KeyboardSender
+import com.teledock.app.protocol.KeyboardSetTextPayload
 import com.teledock.app.protocol.MessageType
 import com.teledock.app.protocol.TextInsertPayload
 import com.teledock.app.protocol.envelopeOf
@@ -105,6 +106,70 @@ class KeyboardTest {
         val emoji = KeyboardDiff.diff("hi 👍", "hi 👍🏽")
         assertEquals(1, emoji.backspaces)
         assertEquals("hi 👍🏽", applyEdit("hi 👍", emoji))
+    }
+
+    @Test
+    fun diffSelectionDeleteAndPasteReplace() {
+        // Select a middle word and press Backspace/Delete.
+        val old = "আমি স্কুলে যাই"
+        val deleted = "আমি যাই"
+        assertEquals(deleted, applyEdit(old, KeyboardDiff.diff(old, deleted)))
+        // Paste over the selection.
+        val pasted = "আমি কলেজে যাই"
+        assertEquals(pasted, applyEdit(old, KeyboardDiff.diff(old, pasted)))
+        // Select all + delete is Clear All.
+        val clear = KeyboardDiff.diff(old, "")
+        assertEquals(KeyboardDiff.graphemeCount(old), clear.backspaces)
+        assertEquals("", applyEdit(old, clear))
+    }
+
+    @Test
+    fun senderClearAllLiveDeletesOnPc() {
+        val sender = KeyboardSender()
+        sender.onLiveTextChanged("আমি ভালো")
+        sender.trackSent(2, "আমি ভালো")
+        sender.onAck(2)
+        val messages = sender.onLiveTextChanged("")
+        assertEquals(1, messages.size)
+        val edit = (messages[0] as KeyboardMessage.Edit).payload
+        assertEquals(
+            EditPayload(KeyboardDiff.graphemeCount("আমি ভালো"), ""),
+            edit
+        )
+        // Typing again after Clear All appends from empty.
+        sender.trackSent(3, "")
+        sender.onAck(3)
+        val next = sender.onLiveTextChanged("নতুন")
+        assertEquals(
+            EditPayload(0, "নতুন"),
+            (next[0] as KeyboardMessage.Edit).payload
+        )
+    }
+
+    @Test
+    fun keyboardSetTextWireVector() {
+        // Desktop-encoded Clear All / mirror edit.
+        val rustSetText = EnvelopeCodec.decode(
+            """{"v":1,"type":"keyboard_set_text","seq":7,"ts":1798723957000,"payload":{"text":""}}"""
+                .toByteArray()
+        )
+        assertEquals(MessageType.KEYBOARD_SET_TEXT, rustSetText.messageType)
+        assertEquals(
+            KeyboardSetTextPayload(""),
+            rustSetText.payloadAs<KeyboardSetTextPayload>()
+        )
+        val encoded = EnvelopeCodec.decode(
+            EnvelopeCodec.encode(
+                envelopeOf(
+                    MessageType.KEYBOARD_SET_TEXT, seq = 8,
+                    payload = KeyboardSetTextPayload("আমি যাই")
+                )
+            )
+        )
+        assertEquals(
+            "আমি যাই",
+            encoded.payloadAs<KeyboardSetTextPayload>().text
+        )
     }
 
     @Test
@@ -675,6 +740,97 @@ class KeyboardTest {
             EditPayload(0, "খসড়া"),
             (liveFlush[1] as KeyboardMessage.Edit).payload
         )
+    }
+
+    @Test
+    fun rapidBengaliVoicePartialsCoalesceToLatestState() {
+        // Fast voice typing: the recognizer revises the box many times
+        // before the PC finishes injecting the first partial. Only the
+        // first state and then the latest state may be generated; every
+        // intermediate partial (conjuncts included) is dropped, and the
+        // baseline must not run ahead of the acked (injected) text.
+        val sender = KeyboardSender()
+        val coordinator =
+            KeyboardFlushCoordinator(sender, DirectKeyAccumulator())
+        var pcField = ""
+        fun applyToPc(messages: List<KeyboardMessage>) {
+            for (message in messages) {
+                when (message) {
+                    is KeyboardMessage.Edit -> pcField = applyEdit(
+                        pcField,
+                        KeyboardDiff.Edit(
+                            message.payload.backspaces,
+                            message.payload.text
+                        )
+                    )
+                    is KeyboardMessage.Insert ->
+                        pcField += message.payload.text
+                    is KeyboardMessage.Key -> Unit
+                }
+            }
+        }
+
+        val first = coordinator.flush(
+            liveMode = true, currentText = "আমি স্কুলে"
+        )
+        assertEquals(1, first.size)
+        sender.trackSent(1, first[0])
+        applyToPc(first)
+        assertEquals("আমি স্কুলে", sender.baseline)
+        assertEquals("", sender.ackedBaseline)
+
+        // Rapid partials + revisions while seq 1 is still unacked: nothing
+        // is generated and the baseline stays on the in-flight state.
+        val partials = listOf(
+            "আমি স্কুলে যাবো",
+            "আমি স্কুলে যাব",
+            "আমি কলেজে যাব",
+            "আমি কলেজে স্ত্রীকে",
+            "আমি কলেজে স্ত্রীকে ক্ষমা",
+            "আমি কলেজে স্ত্রীকে ক্ষমা চাইবো"
+        )
+        for (partial in partials) {
+            assertTrue(
+                "partial must coalesce, not generate: $partial",
+                coordinator.flush(
+                    liveMode = true, currentText = partial
+                ).isEmpty()
+            )
+            assertEquals("আমি স্কুলে", sender.baseline)
+        }
+
+        // Injection of the first state finishes and acks: exactly one diff
+        // from the acked text to the latest box state goes out.
+        sender.onAck(1, partials.last())
+        assertEquals("আমি স্কুলে", sender.ackedBaseline)
+        val settled = coordinator.onSettled(
+            liveMode = true, currentText = partials.last()
+        )
+        assertEquals(1, settled.size)
+        val edit = (settled[0] as KeyboardMessage.Edit).payload
+        assertEquals(
+            KeyboardDiff.diff("আমি স্কুলে", partials.last()).backspaces,
+            edit.backspaces
+        )
+        assertEquals(partials.last(), settled[0].resultingText)
+        sender.trackSent(2, settled[0])
+        applyToPc(settled)
+        assertEquals(partials.last(), pcField)
+
+        // Acking the coalesced diff settles clean: no further flush, and
+        // the next change generates immediately again.
+        sender.onAck(2, partials.last())
+        assertTrue(
+            coordinator.onSettled(
+                liveMode = true, currentText = partials.last()
+            ).isEmpty()
+        )
+        assertEquals(partials.last(), sender.ackedBaseline)
+        assertFalse(sender.awaitingResync)
+        val next = coordinator.flush(
+            liveMode = true, currentText = partials.last() + "।"
+        )
+        assertEquals(1, next.size)
     }
 
     @Test

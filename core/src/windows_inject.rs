@@ -2,7 +2,7 @@
 
 #![cfg(windows)]
 
-use crate::keyboard::{InjectError, InjectOptions, TextInjector};
+use crate::keyboard::{InjectBatcher, InjectError, InjectGroup, InjectOptions, TextInjector};
 use crate::protocol::KeyKind;
 use crate::settings::NewlineBehavior;
 use std::ffi::c_void;
@@ -186,86 +186,6 @@ fn send_batch_counted(inputs: &[Input]) -> Result<(), (InjectError, usize)> {
     Ok(())
 }
 
-/// One indivisible unit (one char incl. its surrogate pair, one key chord)
-/// plus what it contributes when it lands, so a mid-batch failure can report
-/// the exact applied prefix / key count.
-struct Group {
-    inputs: Vec<Input>,
-    applied_text: String,
-    applied_keys: u32,
-}
-
-/// Accumulates whole groups and flushes before a group would cross the batch
-/// cap, so a surrogate pair is never split across SendInput calls.
-struct Batcher {
-    groups: Vec<Group>,
-    event_count: usize,
-    applied_text: String,
-    applied_keys: u32,
-}
-
-impl Batcher {
-    fn new() -> Self {
-        Self {
-            groups: Vec::new(),
-            event_count: 0,
-            applied_text: String::new(),
-            applied_keys: 0,
-        }
-    }
-    fn push_group(&mut self, group: Group) -> Result<(), InjectError> {
-        if !self.groups.is_empty() && self.event_count + group.inputs.len() > 512 {
-            self.flush()?;
-        }
-        self.event_count += group.inputs.len();
-        self.groups.push(group);
-        Ok(())
-    }
-    fn flush(&mut self) -> Result<(), InjectError> {
-        if self.groups.is_empty() {
-            return Ok(());
-        }
-        let inputs: Vec<Input> = self
-            .groups
-            .iter()
-            .flat_map(|g| g.inputs.iter().copied())
-            .collect();
-        match send_batch_counted(&inputs) {
-            Ok(()) => {
-                for group in self.groups.drain(..) {
-                    self.applied_text.push_str(&group.applied_text);
-                    self.applied_keys += group.applied_keys;
-                }
-                self.event_count = 0;
-                Ok(())
-            }
-            Err((e, sent)) => {
-                // Groups whose first event was inserted count as landed (a
-                // unicode key-down types the char); only wholly-unstarted
-                // groups are safe to resend.
-                let mut offset = 0usize;
-                for group in self.groups.drain(..) {
-                    if offset < sent {
-                        self.applied_text.push_str(&group.applied_text);
-                        self.applied_keys += group.applied_keys;
-                    }
-                    offset += group.inputs.len();
-                }
-                self.event_count = 0;
-                if self.applied_text.is_empty() && self.applied_keys == 0 {
-                    Err(e)
-                } else {
-                    Err(InjectError::Partial {
-                        message: e.to_string(),
-                        applied_text: std::mem::take(&mut self.applied_text),
-                        applied_keys: std::mem::take(&mut self.applied_keys),
-                    })
-                }
-            }
-        }
-    }
-}
-
 fn key_events(vk: u16, out: &mut Vec<Input>) {
     out.push(Input::key(vk, 0));
     out.push(Input::key(vk, KEYEVENTF_KEYUP));
@@ -402,58 +322,103 @@ impl WindowsInjector {
     }
 }
 
-impl TextInjector for WindowsInjector {
-    fn insert_text(&mut self, text: &str, options: InjectOptions) -> Result<(), InjectError> {
-        self.check_elevated()?;
-        let mut batcher = Batcher::new();
-        let mut chars = text.chars().peekable();
-        while let Some(c) = chars.next() {
-            let mut inputs: Vec<Input> = Vec::with_capacity(4);
-            let mut segment = c.to_string();
-            match c {
-                '\r' => {
-                    if chars.peek() == Some(&'\n') {
-                        chars.next();
-                        segment.push('\n');
-                    }
-                    enter_events(options, &mut inputs);
+/// Queue one group per character of `text` into the batcher.
+fn push_text_groups(
+    batcher: &mut InjectBatcher<Input>,
+    text: &str,
+    options: InjectOptions,
+) -> Result<(), InjectError> {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let mut inputs: Vec<Input> = Vec::with_capacity(4);
+        let mut segment = c.to_string();
+        match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                    segment.push('\n');
                 }
-                '\n' => enter_events(options, &mut inputs),
-                '\t' => key_events(VK_TAB, &mut inputs),
-                _ => {
-                    let mut units = [0u16; 2];
-                    for unit in c.encode_utf16(&mut units) {
-                        inputs.push(Input::unicode(*unit, 0));
-                        inputs.push(Input::unicode(*unit, KEYEVENTF_KEYUP));
-                    }
+                enter_events(options, &mut inputs);
+            }
+            '\n' => enter_events(options, &mut inputs),
+            '\t' => key_events(VK_TAB, &mut inputs),
+            _ => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    inputs.push(Input::unicode(*unit, 0));
+                    inputs.push(Input::unicode(*unit, KEYEVENTF_KEYUP));
                 }
             }
-            batcher.push_group(Group {
+        }
+        batcher.push_group(
+            InjectGroup {
                 inputs,
                 applied_text: segment,
                 applied_keys: 0,
-            })?;
+            },
+            &mut |inputs| send_batch_counted(inputs),
+        )?;
+    }
+    Ok(())
+}
+
+/// Queue one group per key press into the batcher.
+fn push_key_groups(
+    batcher: &mut InjectBatcher<Input>,
+    key: KeyKind,
+    count: u32,
+    options: InjectOptions,
+) -> Result<(), InjectError> {
+    for _ in 0..count {
+        let mut inputs: Vec<Input> = Vec::with_capacity(4);
+        match key {
+            KeyKind::Backspace => key_events(VK_BACK, &mut inputs),
+            KeyKind::Tab => key_events(VK_TAB, &mut inputs),
+            KeyKind::Enter => enter_events(options, &mut inputs),
         }
-        batcher.flush()
+        batcher.push_group(
+            InjectGroup {
+                inputs,
+                applied_text: String::new(),
+                applied_keys: 1,
+            },
+            &mut |inputs| send_batch_counted(inputs),
+        )?;
+    }
+    Ok(())
+}
+
+impl TextInjector for WindowsInjector {
+    fn insert_text(&mut self, text: &str, options: InjectOptions) -> Result<(), InjectError> {
+        self.check_elevated()?;
+        let mut batcher = InjectBatcher::new();
+        push_text_groups(&mut batcher, text, options)?;
+        batcher.flush(&mut |inputs| send_batch_counted(inputs))
     }
 
     fn key(&mut self, key: KeyKind, count: u32, options: InjectOptions) -> Result<(), InjectError> {
         self.check_elevated()?;
-        let mut batcher = Batcher::new();
-        for _ in 0..count {
-            let mut inputs: Vec<Input> = Vec::with_capacity(4);
-            match key {
-                KeyKind::Backspace => key_events(VK_BACK, &mut inputs),
-                KeyKind::Tab => key_events(VK_TAB, &mut inputs),
-                KeyKind::Enter => enter_events(options, &mut inputs),
-            }
-            batcher.push_group(Group {
-                inputs,
-                applied_text: String::new(),
-                applied_keys: 1,
-            })?;
-        }
-        batcher.flush()
+        let mut batcher = InjectBatcher::new();
+        push_key_groups(&mut batcher, key, count, options)?;
+        batcher.flush(&mut |inputs| send_batch_counted(inputs))
+    }
+
+    fn edit(
+        &mut self,
+        backspaces: u32,
+        text: &str,
+        options: InjectOptions,
+    ) -> Result<(), InjectError> {
+        self.check_elevated()?;
+        // Backspaces and replacement text in ONE SendInput batch (the
+        // batcher only splits past its event cap), so the receiving app
+        // never processes a delete-only intermediate state. A mid-batch
+        // failure reports applied_keys = landed backspaces and
+        // applied_text = landed prefix via the batcher's group tracking.
+        let mut batcher = InjectBatcher::new();
+        push_key_groups(&mut batcher, KeyKind::Backspace, backspaces, options)?;
+        push_text_groups(&mut batcher, text, options)?;
+        batcher.flush(&mut |inputs| send_batch_counted(inputs))
     }
 
     fn paste_text(&mut self, text: &str, _options: InjectOptions) -> Result<(), InjectError> {

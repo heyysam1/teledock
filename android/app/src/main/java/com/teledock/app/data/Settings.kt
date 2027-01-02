@@ -121,6 +121,11 @@ enum class UpdatedBy {
 @Serializable(with = SettingsSerializer::class)
 data class Settings(
     @SerialName("schema_version") val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    /**
+     * Device-only: each device keeps its own theme. Sync never overwrites
+     * it and changing it does not bump the shared stamp. Kept in the
+     * payload so old/new versions round-trip.
+     */
     val theme: ThemeMode = ThemeMode.DARK,
     val language: AppLanguage = AppLanguage.ENGLISH,
     @SerialName("auto_reconnect") val autoReconnect: Boolean = true,
@@ -155,7 +160,8 @@ data class Settings(
     val effectiveSharedUpdatedAt: Long get() = sharedUpdatedAt ?: updatedAt
 
     fun sharedFieldsEqual(other: Settings): Boolean =
-        theme == other.theme && language == other.language &&
+        // Theme is device-only, deliberately not compared here.
+        language == other.language &&
             autoReconnect == other.autoReconnect && notifications == other.notifications &&
             keyboardMode == other.keyboardMode &&
             keyboardPasteLongText == other.keyboardPasteLongText &&
@@ -181,8 +187,8 @@ data class Settings(
 
     /**
      * Merge a settings_sync payload from the PC: shared fields follow last-
-     * write-wins on updated_at; device-only fields (haptic here, Windows/EQ
-     * fields on desktop) are never taken from the other device.
+     * write-wins on updated_at; device-only fields (theme and haptic here,
+     * Windows/EQ fields on desktop) are never taken from the other device.
      */
     fun mergedWith(
         remote: Settings,
@@ -195,6 +201,7 @@ data class Settings(
             // Like the Rust merge: the merged result is written in this
             // version's schema, whatever the remote claimed.
             schemaVersion = CURRENT_SCHEMA_VERSION,
+            theme = theme,
             hapticFeedback = hapticFeedback,
             startWithWindows = startWithWindows,
             minimizeToTray = minimizeToTray,

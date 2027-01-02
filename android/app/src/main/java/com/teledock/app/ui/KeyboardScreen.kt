@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -42,18 +43,25 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.BackHandler
 import com.teledock.app.R
 import com.teledock.app.data.ConnectionState
 import com.teledock.app.data.KeyboardMode
 import com.teledock.app.data.ThemeMode
 import com.teledock.app.data.Transport
+import com.teledock.app.protocol.KeyboardDiff
+import com.teledock.app.voice.ProvisionalText
 import com.teledock.app.ui.theme.TdColors
 import com.teledock.app.ui.theme.TdShape
 import com.teledock.app.ui.theme.TeleDockTheme
@@ -81,6 +89,117 @@ fun KeyboardScreen(
     val focusRequester = remember { FocusRequester() }
     val connected = connection as? ConnectionState.Connected
 
+    // TextFieldValue keeps IME composition/selection intact (Avro staged
+    // input). Hoisted to the screen so Clear All and the Enter/Backspace/
+    // Tab buttons act on the selection/cursor instead of always at the end
+    // of the text (select + Backspace used to delete the last character).
+    var fieldValue by remember {
+        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    }
+    if (fieldValue.text != text) {
+        // External change (compose sent, desktop Clear All / mirror edit):
+        // keep the selection where it still fits instead of jumping to the
+        // end and dropping an active selection.
+        fieldValue = TextFieldValue(
+            text,
+            TextRange(
+                fieldValue.selection.min.coerceAtMost(text.length),
+                fieldValue.selection.max.coerceAtMost(text.length)
+            )
+        )
+    }
+    fun applyFieldValue(newValue: TextFieldValue) {
+        fieldValue = newValue
+        if (newValue.text != text) onTextChange(newValue.text)
+    }
+    // Voice dictation segment: partials replace the previous
+    // provisional text at the anchor, so the Live diff streams each
+    // revision to the PC; the final text stays in the box like typed
+    // text. Reads fieldValue (not the text parameter) so rapid
+    // partials always fold into the current box.
+    var dictationAnchor by remember { mutableStateOf(-1) }
+    var dictationPrevious by remember { mutableStateOf("") }
+    fun applyDictation(next: String, final: Boolean) {
+        if (dictationAnchor < 0) {
+            dictationAnchor = fieldValue.selection.min
+            dictationPrevious = ""
+        }
+        val result = ProvisionalText.apply(
+            text = fieldValue.text,
+            anchor = dictationAnchor,
+            previousLength = dictationPrevious.length,
+            previous = dictationPrevious,
+            next = next
+        )
+        dictationAnchor = result.anchor
+        dictationPrevious = next
+        applyFieldValue(
+            TextFieldValue(
+                result.text,
+                TextRange(result.anchor + result.length)
+            )
+        )
+        if (final) {
+            dictationAnchor = -1
+            dictationPrevious = ""
+        }
+    }
+    fun clearAll() {
+        // Live: onTextChange("") diffs old -> "" into backspaces, so the
+        // PC text is deleted too. Compose: nothing was sent yet.
+        applyFieldValue(TextFieldValue("", TextRange(0)))
+        focusRequester.requestFocus()
+    }
+    fun pressKey(key: String) {
+        val selStart = fieldValue.selection.min
+        val selEnd = fieldValue.selection.max
+        when (key) {
+            "backspace" -> {
+                if (selStart != selEnd) {
+                    applyFieldValue(
+                        TextFieldValue(
+                            text.removeRange(selStart, selEnd),
+                            TextRange(selStart)
+                        )
+                    )
+                } else if (selStart > 0) {
+                    val before = graphemeStartBefore(text, selStart)
+                    applyFieldValue(
+                        TextFieldValue(
+                            text.removeRange(before, selStart),
+                            TextRange(before)
+                        )
+                    )
+                } else if (text.isEmpty()) {
+                    // Empty box: direct key to the PC (owed-key path in
+                    // App.kt), as before. Cursor at the start of non-empty
+                    // text deletes nothing.
+                    onKey(key)
+                }
+            }
+            "enter", "tab" -> {
+                val insert = if (key == "enter") "\n" else "\t"
+                applyFieldValue(
+                    TextFieldValue(
+                        text.replaceRange(selStart, selEnd, insert),
+                        TextRange(selStart + insert.length)
+                    )
+                )
+            }
+            else -> onKey(key)
+        }
+    }
+
+    // Full-page preview (not a dialog/window): it replaces the keyboard
+    // screen, and system back closes the preview first, not the keyboard.
+    BackHandler(enabled = previewOpen) { previewOpen = false }
+    if (previewOpen) {
+        KeyboardPreviewPage(text = text, modifier = modifier) {
+            previewOpen = false
+        }
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -106,42 +225,37 @@ fun KeyboardScreen(
         }
 
         // Fixed-size text box; tap opens the keyboard (never auto-open).
+        // No clickable on the box and no verticalScroll on the field: both
+        // competed with the field's own long-press/selection gestures, so
+        // text could not be selected and the Copy/Paste toolbar never
+        // appeared. BasicTextField scrolls internally (cursor stays
+        // visible in long text); the Final-pass pointer listener only
+        // requests focus on tap, including on the padding ring, and never
+        // consumes a gesture.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(246.dp)
                 .clip(RoundedCornerShape(TdShape.CardRadius))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(TdShape.CardRadius))
-                .clickable { focusRequester.requestFocus() }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            if (event.changes.any { it.changedToDown() }) {
+                                focusRequester.requestFocus()
+                            }
+                        }
+                    }
+                }
                 .padding(16.dp)
         ) {
-            // TextFieldValue keeps IME composition/selection intact (Avro
-            // staged input); the box scrolls internally so the cursor stays
-            // visible in long text.
-            var fieldValue by remember {
-                mutableStateOf(
-                    androidx.compose.ui.text.input.TextFieldValue(
-                        text,
-                        androidx.compose.ui.text.TextRange(text.length)
-                    )
-                )
-            }
-            if (fieldValue.text != text) {
-                fieldValue = fieldValue.copy(
-                    text = text,
-                    selection = androidx.compose.ui.text.TextRange(text.length)
-                )
-            }
             BasicTextField(
                 value = fieldValue,
-                onValueChange = { newValue ->
-                    fieldValue = newValue
-                    if (newValue.text != text) onTextChange(newValue.text)
-                },
+                onValueChange = { newValue -> applyFieldValue(newValue) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     .focusRequester(focusRequester),
                 textStyle = TextStyle(
                     color = MaterialTheme.colorScheme.onSurface,
@@ -150,6 +264,31 @@ fun KeyboardScreen(
                 ),
                 cursorBrush = SolidColor(TdColors.Accent)
             )
+        }
+
+        // Clear All: empties the box; in Live mode the diff deletes the
+        // text on the PC too.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .clickable(enabled = text.isNotEmpty()) { clearAll() }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.keyboard_clear_all),
+                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (text.isNotEmpty()) TdColors.Accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         errorCode?.let { code ->
@@ -226,6 +365,14 @@ fun KeyboardScreen(
             }
         }
 
+        // Voice dictation (TinyASR on the phone): long writing by
+        // speaking; text lands in the box above and goes to the PC
+        // through the same Live/Compose path as typed text.
+        VoiceBar(
+            onDictationText = { applyDictation(it, final = false) },
+            onDictationFinal = { applyDictation(it, final = true) }
+        )
+
         Spacer(Modifier.weight(1f))
 
         // Large filled key buttons.
@@ -237,34 +384,60 @@ fun KeyboardScreen(
                 icon = Icons.AutoMirrored.Filled.KeyboardReturn,
                 label = stringResource(R.string.keyboard_enter),
                 modifier = Modifier.weight(1f)
-            ) { onKey("enter") }
+            ) { pressKey("enter") }
             KeyButton(
                 icon = Icons.AutoMirrored.Filled.Backspace,
                 label = stringResource(R.string.keyboard_backspace),
                 modifier = Modifier.weight(1f)
-            ) { onKey("backspace") }
+            ) { pressKey("backspace") }
             KeyButton(
                 icon = Icons.AutoMirrored.Filled.KeyboardTab,
                 label = stringResource(R.string.keyboard_tab),
                 modifier = Modifier.weight(1f)
-            ) { onKey("tab") }
+            ) { pressKey("tab") }
         }
     }
+}
 
-    if (previewOpen) {
-        Dialog(onDismissRequest = { previewOpen = false }) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(520.dp)
-                    .clip(RoundedCornerShape(TdShape.CardRadius))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        1.dp, MaterialTheme.colorScheme.outline,
-                        RoundedCornerShape(TdShape.CardRadius)
-                    )
-                    .padding(20.dp)
-            ) {
+/**
+ * Full-page preview of the Live Input text: back arrow + title, then the
+ * whole page for the text. Selectable so it can be copied from; the text
+ * stays live (it follows typing synced from the PC).
+ */
+@Composable
+private fun KeyboardPreviewPage(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TdBackButton(onClick = onClose)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.keyboard_preview),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(TdShape.CardRadius))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    1.dp, MaterialTheme.colorScheme.outline,
+                    RoundedCornerShape(TdShape.CardRadius)
+                )
+                .padding(20.dp)
+        ) {
+            SelectionContainer {
                 Text(
                     text = text,
                     style = TextStyle(
@@ -276,22 +449,20 @@ fun KeyboardScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                 )
-                IconButton(
-                    onClick = { previewOpen = false },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.OpenInFull,
-                        contentDescription = stringResource(R.string.keyboard_close_preview),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
         }
     }
+}
+
+/** Start offset of the grapheme cluster ending at or before [offset]. */
+private fun graphemeStartBefore(text: String, offset: Int): Int {
+    var pos = 0
+    for (cluster in KeyboardDiff.graphemes(text)) {
+        val end = pos + cluster.length
+        if (end >= offset) return pos
+        pos = end
+    }
+    return pos
 }
 
 @Composable
@@ -312,7 +483,7 @@ private fun ModeOption(
         Text(
             text = label,
             style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-            color = if (selected) Color.White
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -426,6 +597,17 @@ private fun KeyboardScreenLightComposePreview() {
             onSend = {},
             onKey = {},
             onBack = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 800)
+@Composable
+private fun KeyboardPreviewPageDarkPreview() {
+    TeleDockTheme(themeMode = ThemeMode.DARK) {
+        KeyboardPreviewPage(
+            text = "আমি এখন লিখছি\n\nFull page preview",
+            onClose = {}
         )
     }
 }

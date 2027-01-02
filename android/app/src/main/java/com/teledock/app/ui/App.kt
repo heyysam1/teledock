@@ -1,5 +1,7 @@
 package com.teledock.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
@@ -8,17 +10,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,9 +36,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -46,6 +58,9 @@ import com.teledock.app.data.PairedPc
 import com.teledock.app.data.Settings
 import com.teledock.app.data.SettingsStore
 import com.teledock.app.data.Transport
+import com.teledock.app.data.UpdateCheck
+import com.teledock.app.data.UpdateDownloadState
+import com.teledock.app.data.UpdateInstaller
 import com.teledock.app.protocol.AckPayload
 import com.teledock.app.protocol.EditPayload
 import com.teledock.app.protocol.ErrorPayload
@@ -57,6 +72,7 @@ import com.teledock.app.protocol.ComposeSendTracker
 import com.teledock.app.protocol.KeyboardFlushCoordinator
 import com.teledock.app.protocol.KeyboardMessage
 import com.teledock.app.protocol.KeyboardSender
+import com.teledock.app.protocol.KeyboardSetTextPayload
 import com.teledock.app.protocol.QueuedKeyboardBatch
 import com.teledock.app.protocol.batchAction
 import com.teledock.app.protocol.claimOwedBefore
@@ -78,6 +94,7 @@ import kotlinx.coroutines.withContext
 private enum class Tab(val icon: ImageVector, val labelRes: Int) {
     HOME(Icons.Filled.Home, R.string.nav_home),
     PAIR(Icons.Filled.QrCodeScanner, R.string.nav_pair),
+    DROP(Icons.AutoMirrored.Filled.Send, R.string.nav_drop),
     SETTINGS(Icons.Filled.Settings, R.string.nav_settings)
 }
 
@@ -90,7 +107,7 @@ private data class PendingConfirm(
 )
 
 /**
- * App shell: bottom navigation Home / Pair / Settings, no header name or
+ * App shell: bottom navigation Home / Pair / Drop / Settings, no header name or
  * logo.
  */
 @Composable
@@ -111,6 +128,96 @@ fun TeleDockApp(store: SettingsStore) {
     ) { }
 
     var tab by remember { mutableStateOf(Tab.HOME) }
+    // Update check: result of the last GitHub release check, and the
+    // version whose banner was dismissed (remembered across launches,
+    // so the same release never nags twice; a manual check in Settings
+    // brings it back).
+    val updatePrefs = remember {
+        context.getSharedPreferences(
+            "tele-dock-update", android.content.Context.MODE_PRIVATE
+        )
+    }
+    var updateResult by remember {
+        mutableStateOf<UpdateCheck.Result?>(null)
+    }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateDismissedVersion by remember {
+        mutableStateOf(updatePrefs.getString("dismissed_version", null))
+    }
+    var updateDownloadState by remember {
+        mutableStateOf(UpdateDownloadState.IDLE)
+    }
+    var updateDownloadProgress by remember {
+        mutableStateOf<Int?>(null)
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (updateChecking) return
+        scope.launch {
+            updateChecking = true
+            val result = UpdateCheck.check(BuildConfig.VERSION_NAME)
+            updateChecking = false
+            updateResult = result
+            if (manual &&
+                result.status == UpdateCheck.Status.AVAILABLE &&
+                updateDismissedVersion == result.version
+            ) {
+                updateDismissedVersion = null
+                updatePrefs.edit().remove("dismissed_version").apply()
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        val version = updateResult?.version ?: return
+        updateDismissedVersion = version
+        updatePrefs.edit().putString("dismissed_version", version).apply()
+    }
+
+    fun openUpdate() {
+        val url = updateResult?.url ?: return
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    /**
+     * Download the release APK inside the app and open Android's
+     * install prompt. Without an APK asset in the release there is
+     * nothing to install in-app, so fall back to the release page.
+     */
+    fun installUpdate() {
+        val update = updateResult ?: return
+        val version = update.version ?: return
+        if (updateDownloadState == UpdateDownloadState.DOWNLOADING) return
+        val apkUrl = update.apkUrl
+        if (apkUrl == null) {
+            openUpdate()
+            return
+        }
+        scope.launch {
+            updateDownloadState = UpdateDownloadState.DOWNLOADING
+            updateDownloadProgress = 0
+            val apk = UpdateInstaller.download(
+                context, version, apkUrl, update.apkSha256
+            ) { percent -> updateDownloadProgress = percent }
+            updateDownloadState = if (apk == null) {
+                UpdateDownloadState.FAILED
+            } else {
+                when (UpdateInstaller.launchInstall(context, apk)) {
+                    UpdateInstaller.Launch.LAUNCHED ->
+                        UpdateDownloadState.IDLE
+                    UpdateInstaller.Launch.NEEDS_PERMISSION ->
+                        UpdateDownloadState.NEEDS_PERMISSION
+                    UpdateInstaller.Launch.FAILED ->
+                        UpdateDownloadState.FAILED
+                }
+            }
+            if (updateDownloadState != UpdateDownloadState.DOWNLOADING) {
+                updateDownloadProgress = null
+            }
+        }
+    }
     var connecting by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
     var connection by remember { mutableStateOf<ConnectionState>(ConnectionState.Disconnected) }
@@ -126,6 +233,12 @@ fun TeleDockApp(store: SettingsStore) {
     // automatically; the sender re-baselines on reconnect.
     var keyboardOpen by remember { mutableStateOf(false) }
     var keyboardText by remember { mutableStateOf("") }
+    // Desktop box edit (Clear All / mirror selection delete / paste) set
+    // the box while Tele Dock itself is the PC foreground window: the Live
+    // diff is held until the next local edit, or the backspaces would be
+    // injected into Tele Dock instead of the target app and the baseline
+    // would silently desync from the PC text.
+    var holdLiveFlush by remember { mutableStateOf(false) }
     var keyboardError by remember { mutableStateOf<String?>(null) }
     var featureStates by remember { mutableStateOf(FeatureStates()) }
     val keyboardSender = remember { KeyboardSender() }
@@ -165,6 +278,11 @@ fun TeleDockApp(store: SettingsStore) {
         )
     }
 
+    // Assigned once flushLive exists below; settle events (ack, rejection,
+    // send failure, late trackSent) reopen the ack-paced Live gate through
+    // it so the latest box state goes out as one diff.
+    var settleLiveFlush: (force: Boolean) -> Unit = {}
+
     /** A batch that cannot go out: keep the text, show not-sent. */
     suspend fun failBatch(batch: QueuedKeyboardBatch) {
         if (batch.messages.isEmpty()) return
@@ -173,6 +291,7 @@ fun TeleDockApp(store: SettingsStore) {
         keyboardSender.onSendFailed(
             batch.sessionGeneration, batch.messages
         )
+        settleLiveFlush(true)
         if (batch.compose) composeTracker.cancel(batch.sessionGeneration)
         withContext(Dispatchers.Main) {
             keyboardError = "not_sent"
@@ -341,8 +460,12 @@ fun TeleDockApp(store: SettingsStore) {
                     }
                     // TrackSent may have applied an early ack or rejection
                     // after the reader thread already synced the UI; settle
-                    // the resync state now.
-                    withContext(Dispatchers.Main) { syncResyncState() }
+                    // the resync state now, and reopen the Live gate if that
+                    // settled the in-flight batch.
+                    withContext(Dispatchers.Main) {
+                        syncResyncState()
+                        settleLiveFlush(false)
+                    }
                 }.onFailure {
                     // Send failure (write error or outbound rate limit,
                     // including the pre-claim feature_state send), or a send-
@@ -377,6 +500,7 @@ fun TeleDockApp(store: SettingsStore) {
 
     /** Flush direct keys (every mode) + Live diff (Live only). */
     fun flushLive() {
+        if (holdLiveFlush && settings.keyboardMode == KeyboardMode.LIVE) return
         sendKeyboardMessages(
             flushCoordinator.flush(
                 liveMode = settings.keyboardMode == KeyboardMode.LIVE,
@@ -384,6 +508,25 @@ fun TeleDockApp(store: SettingsStore) {
             )
         )
         syncResyncState()
+    }
+
+    // The in-flight Live batch settled: send the latest box state as one
+    // diff from the acked baseline (intermediate voice partials were
+    // coalesced away while it was unacked).
+    settleLiveFlush = { force ->
+        // Held desktop-edit diff: do not consume the coalescer gate; the
+        // next local edit releases the hold and settles then.
+        if (holdLiveFlush && settings.keyboardMode == KeyboardMode.LIVE) {
+            syncResyncState()
+        } else {
+            val messages = flushCoordinator.onSettled(
+                liveMode = settings.keyboardMode == KeyboardMode.LIVE,
+                currentText = keyboardText,
+                force = force
+            )
+            if (messages.isNotEmpty()) sendKeyboardMessages(messages)
+            syncResyncState()
+        }
     }
 
     /** Every Live change and key button goes through the scheduler. */
@@ -414,6 +557,23 @@ fun TeleDockApp(store: SettingsStore) {
         }
     }
 
+    /**
+     * A local edit (typing, paste, selection delete, Clear All, key
+     * button): releases a held desktop-edit diff first (the target app is
+     * foreground again), then the normal scheduler path. Settle runs
+     * before the scheduler so a coalescer gate left shut by the hold
+     * reopens instead of wedging.
+     */
+    fun localEditFlush() {
+        if (holdLiveFlush) {
+            holdLiveFlush = false
+            settleLiveFlush(false)
+        }
+        // Every mode: Compose direct keys (Backspace on an empty box) must
+        // still reach the PC; the coordinator only diffs in Live.
+        requestLiveFlush()
+    }
+
     /** Leaving the keyboard screen releases the claim + service. */
     fun closeKeyboard() {
         if (!keyboardOpen) return
@@ -425,6 +585,10 @@ fun TeleDockApp(store: SettingsStore) {
         com.teledock.app.transport.KeyboardSessionService.stop(context)
     }
 
+    // A mode change from the desktop (settings sync) also drops a held
+    // desktop-edit diff, like a local mode switch.
+    LaunchedEffect(settings.keyboardMode) { holdLiveFlush = false }
+
     BackHandler(enabled = keyboardOpen) { closeKeyboard() }
     BackHandler(enabled = !keyboardOpen && tab != Tab.HOME) { tab = Tab.HOME }
 
@@ -435,6 +599,7 @@ fun TeleDockApp(store: SettingsStore) {
         // sent.
         val generation = sessionGeneration.incrementAndGet()
         composeTracker.resetForNewSession(generation)
+        flushCoordinator.resetCoalescer()
         // Direct keys known not applied before the boundary are owed to this
         // session; they go out after the claim.
         val owedKeys = keyboardSender.onReconnect(
@@ -542,6 +707,7 @@ fun TeleDockApp(store: SettingsStore) {
                             withContext(Dispatchers.Main) {
                                 keyboardError = null
                                 syncResyncState()
+                                settleLiveFlush(false)
                                 if (composeTracker.onAck(
                                         acked, keyboardText, generation
                                     )
@@ -562,6 +728,23 @@ fun TeleDockApp(store: SettingsStore) {
                                     } else if (keyboardOpen) {
                                         keyboardError = keyboardError ?: "keyboard_off"
                                     }
+                                }
+                            }
+                        }
+                        MessageType.KEYBOARD_SET_TEXT -> {
+                            // Desktop Clear All / mirror selection delete /
+                            // paste: replace the box, hold the Live diff
+                            // until the next local edit (Tele Dock is the
+                            // foreground window while its box is used).
+                            val setText =
+                                envelope.payloadAs<KeyboardSetTextPayload>()
+                            withContext(Dispatchers.Main) {
+                                if (liveSession === session) {
+                                    keyboardText = setText.text
+                                    composeTracker.cancel()
+                                    holdLiveFlush =
+                                        settings.keyboardMode ==
+                                            KeyboardMode.LIVE
                                 }
                             }
                         }
@@ -587,6 +770,9 @@ fun TeleDockApp(store: SettingsStore) {
                             if (resend.isNotEmpty()) {
                                 sendKeyboardMessages(resend)
                             }
+                            withContext(Dispatchers.Main) {
+                                settleLiveFlush(true)
+                            }
                         }
                         else -> Unit
                     }
@@ -608,6 +794,10 @@ fun TeleDockApp(store: SettingsStore) {
                             liveMode = settings.keyboardMode == KeyboardMode.LIVE,
                             sessionGeneration = droppedGeneration
                         )
+                        flushCoordinator.resetCoalescer()
+                        // Reconnect re-baselines to the box; a held
+                        // desktop-edit diff is dropped with the session.
+                        holdLiveFlush = false
                         syncResyncState()
                         com.teledock.app.transport.KeyboardSessionService
                             .stop(context)
@@ -754,6 +944,11 @@ fun TeleDockApp(store: SettingsStore) {
         }
     }
 
+    // Automatic update check once at launch. Silent either way: a
+    // newer release shows a dismissible banner, anything else (up to
+    // date, offline, GitHub unreachable) shows nothing.
+    LaunchedEffect(Unit) { checkForUpdates(manual = false) }
+
     // Auto-reconnect once per paired PC when the app opens.
     LaunchedEffect(pairedPc?.id, settings.autoReconnect) {
         val pc = pairedPc
@@ -816,35 +1011,88 @@ fun TeleDockApp(store: SettingsStore) {
         }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                val update = updateResult
+                if (!keyboardOpen && update != null &&
+                    update.status == UpdateCheck.Status.AVAILABLE &&
+                    update.version != null &&
+                    updateDismissedVersion != update.version
+                ) {
+                    UpdateBanner(
+                        version = update.version,
+                        onDownload = { installUpdate() },
+                        onDismiss = { dismissUpdate() },
+                        downloadState = updateDownloadState,
+                        progress = updateDownloadProgress
+                    )
+                }
+            },
             bottomBar = {
                 // No bottom nav on the keyboard screen (design 14).
                 if (!keyboardOpen) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    Tab.entries.forEach { entry ->
-                        NavigationBarItem(
-                            selected = tab == entry,
-                            onClick = {
-                                closeKeyboard()
-                                tab = entry
-                                if (settings.hapticFeedback) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = entry.icon,
-                                    contentDescription = stringResource(entry.labelRes)
-                                )
-                            },
-                            label = { Text(stringResource(entry.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                // Selected tab is a filled block; Drop's block is accent
+                // (design/drop), the rest charcoal (design 12).
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            MaterialTheme.colorScheme.surface
                         )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(6.dp)
+                ) {
+                    Tab.entries.forEach { entry ->
+                        val selected = tab == entry
+                        val accentBlock = selected && entry == Tab.DROP
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .background(
+                                    when {
+                                        accentBlock ->
+                                            com.teledock.app.ui.theme.TdColors.Accent
+                                        selected ->
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable {
+                                    closeKeyboard()
+                                    tab = entry
+                                    if (settings.hapticFeedback) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            verticalArrangement =
+                                Arrangement.spacedBy(4.dp)
+                        ) {
+                            val contentColor = when {
+                                accentBlock ->
+                                    com.teledock.app.ui.theme.TdColors.DarkText
+                                selected -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Icon(
+                                imageVector = entry.icon,
+                                contentDescription = stringResource(entry.labelRes),
+                                // Reference nav: selected icon matches its
+                                // label (onSurface), not the accent.
+                                tint = contentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(entry.labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor
+                            )
+                        }
                     }
                 }
                 }
@@ -861,14 +1109,16 @@ fun TeleDockApp(store: SettingsStore) {
                         errorCode = keyboardError,
                         onTextChange = { newText ->
                             keyboardText = newText
-                            if (settings.keyboardMode == KeyboardMode.LIVE) {
-                                requestLiveFlush()
-                            }
+                            localEditFlush()
                         },
                         onModeChange = { mode ->
                             // Mode switch releases and re-claims so the PC
                             // never holds a stale-mode claim, in queue order
                             // with any pending edits.
+                            flushCoordinator.resetCoalescer()
+                            // Mode switch re-baselines; a held desktop-edit
+                            // diff is dropped, never injected late.
+                            holdLiveFlush = false
                             if (mode == KeyboardMode.LIVE) {
                                 keyboardSender.resetBaseline(keyboardText)
                                 syncResyncState()
@@ -909,17 +1159,17 @@ fun TeleDockApp(store: SettingsStore) {
                                 keyboardSender.applyKeyToLocalText(keyboardText, key)
                             if (updated == null) {
                                 pendingDirectKeys.add(key)
-                                requestLiveFlush()
+                                localEditFlush()
                             } else {
                                 keyboardText = updated
-                                if (settings.keyboardMode == KeyboardMode.LIVE) {
-                                    requestLiveFlush()
-                                }
+                                localEditFlush()
                             }
                         },
                         onBack = { closeKeyboard() },
                         awaitingResync = keyboardResync,
                         onResync = {
+                            // Explicit resync sends the held diff too.
+                            holdLiveFlush = false
                             sendKeyboardMessages(
                                 keyboardSender.resyncMessages(keyboardText)
                             )
@@ -980,9 +1230,21 @@ fun TeleDockApp(store: SettingsStore) {
                     },
                     modifier = modifier
                 )
+                Tab.DROP -> DropScreen(
+                    connection = connection,
+                    pairedPc = pairedPc,
+                    onBack = { tab = Tab.HOME },
+                    modifier = modifier
+                )
                 Tab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     pairedPc = pairedPc,
+                    updateResult = updateResult,
+                    updateChecking = updateChecking,
+                    onCheckUpdates = { checkForUpdates(manual = true) },
+                    onOpenUpdate = { installUpdate() },
+                    updateDownloadState = updateDownloadState,
+                    updateDownloadProgress = updateDownloadProgress,
                     onSettingsChange = { applySettings(it) },
                     onReset = {
                         scope.launch {

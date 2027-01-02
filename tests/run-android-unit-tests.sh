@@ -15,6 +15,8 @@ CP="$TC/deps/kotlinx-serialization-core-jvm-1.7.3.jar:$TC/deps/kotlinx-serializa
   "$APP"/app/src/main/java/com/teledock/app/protocol/*.kt \
   "$APP/app/src/main/java/com/teledock/app/data/Settings.kt" \
   "$APP/app/src/main/java/com/teledock/app/data/PairedPc.kt" \
+  "$APP/app/src/main/java/com/teledock/app/data/UpdateCheck.kt" \
+  "$APP/app/src/main/java/com/teledock/app/voice/VoiceCatalog.kt" \
   "$APP"/app/src/test/java/com/teledock/app/*.kt
 # Suites run separately so results stay attributable.
 echo "== Protocol / Noise =="
@@ -23,6 +25,12 @@ echo "== Protocol / Noise =="
 echo "== Keyboard =="
 "$TC/jdk17/bin/java" -cp "$OUT:$CP" org.junit.runner.JUnitCore \
   com.teledock.app.KeyboardTest
+echo "== Update =="
+"$TC/jdk17/bin/java" -cp "$OUT:$CP" org.junit.runner.JUnitCore \
+  com.teledock.app.UpdateTest
+echo "== Voice =="
+"$TC/jdk17/bin/java" -cp "$OUT:$CP" org.junit.runner.JUnitCore \
+  com.teledock.app.VoiceTest
 echo "== Transport =="
 "$TC/jdk17/bin/java" -cp "$OUT:$CP" org.junit.runner.JUnitCore \
   com.teledock.app.TransportTest

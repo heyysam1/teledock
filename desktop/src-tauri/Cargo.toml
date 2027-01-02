@@ -14,6 +14,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+# In-app updates: downloads the signed NSIS artifact named by the
+# latest.json on the GitHub release and installs it. Signature
+# verification against plugins.updater.pubkey cannot be disabled.
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tele-dock-core = { path = "../../core" }

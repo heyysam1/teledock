@@ -112,7 +112,8 @@ fn full_flow_pair_hello_ping_pong_settings_sync() {
     assert_eq!(sync.msg_type, MessageType::SettingsSync);
     let remote: Settings = sync.payload_as().unwrap();
     let merged = server.merge_remote_settings(&remote).unwrap();
-    assert_eq!(merged.theme, Theme::Light);
+    // Theme is device-only: phone going light must not flip the desktop.
+    assert_eq!(merged.theme, Theme::Dark);
     assert_eq!(merged.language, Language::Bn);
     assert!(!merged.start_with_windows, "device-only field overwritten!");
     desktop
@@ -126,6 +127,11 @@ fn full_flow_pair_hello_ping_pong_settings_sync() {
     assert!(
         !local.haptic_feedback,
         "phone device-only field overwritten!"
+    );
+    assert_eq!(
+        local.theme,
+        Theme::Light,
+        "phone theme overwritten by desktop reply!"
     );
 }
 

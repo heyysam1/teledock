@@ -65,6 +65,16 @@
     <string name="settings_haptic">হ্যাপটিক ফিডব্যাক</string>
     <string name="settings_about">সম্পর্কে</string>
     <string name="settings_version">সংস্করণ %1$s</string>
+    <string name="settings_check_updates">আপডেট দেখুন</string>
+    <string name="settings_checking_updates">দেখা হচ্ছে…</string>
+    <string name="settings_up_to_date">আপনার সংস্করণটাই সর্বশেষ</string>
+    <string name="settings_update_failed">দেখা যায়নি। পরে আবার চেষ্টা করুন।</string>
+    <string name="update_available">Tele Dock %1$s এসেছে</string>
+    <string name="update_download">ডাউনলোড</string>
+    <string name="update_dismiss">বন্ধ করুন</string>
+    <string name="update_downloading">আপডেট ডাউনলোড হচ্ছে… %1$d%%</string>
+    <string name="update_install_failed">আপডেট ডাউনলোড করা যায়নি। আবার চেষ্টা করতে ডাউনলোড চাপুন।</string>
+    <string name="update_allow_install">Tele Dock কে আপডেট install করার অনুমতি দিয়ে আবার ডাউনলোড চাপুন।</string>
     <string name="settings_reset">সেটিংস রিসেট করুন</string>
     <string name="settings_reset_confirm_title">সেটিংস রিসেট করবেন?</string>
     <string name="settings_reset_confirm_body">সেটিংস আগের মতো হয়ে যাবে। পেয়ার করা PC পেয়ার করাই থাকবে।</string>
@@ -84,6 +94,7 @@
     <string name="keyboard_mode_live">লাইভ</string>
     <string name="keyboard_mode_compose">কম্পোজ</string>
     <string name="keyboard_send">পাঠান</string>
+    <string name="keyboard_clear_all">সব মুছুন</string>
     <string name="keyboard_enter">Enter</string>
     <string name="keyboard_backspace">Backspace</string>
     <string name="keyboard_tab">Tab</string>
@@ -117,6 +128,44 @@
     <string name="keyboard_resync">আবার পাঠান</string>
     <string name="keyboard_error_partial">লেখার কিছু অংশ বসেছে। PC তে দেখে আবার পাঠান।</string>
     <string name="keyboard_error_not_sent">কিছু লেখা পাঠানো হয়নি</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">এখনো কিছু নেই</string>
+    <string name="drop_empty_hint">PC তে মেসেজ, ছবি বা ফাইল পাঠালে সেটা এখানে দেখা যাবে।</string>
+    <string name="drop_message_hint">মেসেজ</string>
+    <string name="drop_attach">যোগ করুন</string>
+    <string name="drop_voice">ভয়েস</string>
+    <string name="drop_send">পাঠান</string>
+    <string name="drop_dictate">বলে লিখুন</string>
+    <string name="drop_voice_note">ভয়েস নোট</string>
+    <string name="drop_share">শেয়ার</string>
+    <string name="drop_save">সেভ</string>
+    <string name="drop_copy">কপি</string>
+    <string name="drop_download">ডাউনলোড</string>
+    <string name="drop_delete">মুছুন</string>
+    <string name="drop_delete_title">এটি মুছে ফেলবেন?</string>
+    <string name="drop_delete_for_me">শুধু আমার জন্য মুছুন</string>
+    <string name="drop_delete_for_everyone">সবার জন্য মুছুন</string>
+    <string name="drop_more">আরো অপশন</string>
+    <string name="drop_close">বন্ধ করুন</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">বলে লিখুন</string>
+    <string name="voice_stop">থামান</string>
+    <string name="voice_auto">অটো</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">শুনছি… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">লিখে ফেলছি…</string>
+    <string name="voice_download">ভয়েস প্যাক ডাউনলোড করুন (প্রায় ৭৫ MB, একবারই)</string>
+    <string name="voice_downloading">%1$s ডাউনলোড হচ্ছে… %2$d%%</string>
+    <string name="voice_download_failed">ডাউনলোড হয়নি। সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="voice_native_missing">এই build এ ভয়েস ডিক্টেশন এখনো নেই</string>
+    <string name="voice_mic_needed">বলে লিখতে মাইক্রোফোনের অনুমতি দরকার</string>
+    <string name="voice_failed">ডিক্টেশন থেমে গেছে। আবার চেষ্টা করুন।</string>
+    <string name="voice_hint">বলুন, লেখা বাক্সে বসবে আর PC তে যাবে। অফলাইনেই চলে।</string>
 </resources>
-
-

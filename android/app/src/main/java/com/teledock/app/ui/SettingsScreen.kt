@@ -71,6 +71,8 @@ import com.teledock.app.data.PairedPc
 import com.teledock.app.data.Settings
 import com.teledock.app.data.ThemeMode
 import com.teledock.app.data.Transport
+import com.teledock.app.data.UpdateCheck
+import com.teledock.app.data.UpdateDownloadState
 import com.teledock.app.ui.theme.TdColors
 import java.text.DateFormat
 import java.util.Date
@@ -83,6 +85,12 @@ import java.util.Date
 fun SettingsScreen(
     settings: Settings,
     pairedPc: PairedPc?,
+    updateResult: UpdateCheck.Result? = null,
+    updateChecking: Boolean = false,
+    onCheckUpdates: () -> Unit = {},
+    onOpenUpdate: () -> Unit = {},
+    updateDownloadState: UpdateDownloadState = UpdateDownloadState.IDLE,
+    updateDownloadProgress: Int? = null,
     onSettingsChange: (Settings) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
@@ -303,7 +311,7 @@ fun SettingsScreen(
                                 Text(
                                     text = stringResource(labelRes),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) Color.White
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -338,7 +346,7 @@ fun SettingsScreen(
                                 Text(
                                     text = stringResource(labelRes),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) Color.White
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -407,6 +415,59 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                TdSettingRow(
+                    icon = Icons.Filled.Refresh,
+                    label = stringResource(R.string.settings_check_updates),
+                    onClick = if (updateChecking) null else onCheckUpdates
+                ) {
+                    val statusText = when {
+                        updateDownloadState ==
+                            UpdateDownloadState.DOWNLOADING ->
+                            stringResource(
+                                R.string.update_downloading,
+                                updateDownloadProgress ?: 0
+                            )
+                        updateDownloadState ==
+                            UpdateDownloadState.FAILED ->
+                            stringResource(R.string.update_install_failed)
+                        updateDownloadState ==
+                            UpdateDownloadState.NEEDS_PERMISSION ->
+                            stringResource(R.string.update_allow_install)
+                        updateChecking ->
+                            stringResource(R.string.settings_checking_updates)
+                        updateResult?.status ==
+                            UpdateCheck.Status.AVAILABLE ->
+                            stringResource(
+                                R.string.update_available,
+                                updateResult.version.orEmpty()
+                            )
+                        updateResult?.status ==
+                            UpdateCheck.Status.UP_TO_DATE ->
+                            stringResource(R.string.settings_up_to_date)
+                        updateResult?.status ==
+                            UpdateCheck.Status.FAILED ->
+                            stringResource(R.string.settings_update_failed)
+                        else -> null
+                    }
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (updateResult?.status == UpdateCheck.Status.AVAILABLE) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                    TdSettingRow(
+                        icon = Icons.Filled.Info,
+                        label = stringResource(R.string.update_download),
+                        onClick = onOpenUpdate
+                    ) { }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 TdSettingRow(
@@ -514,7 +575,7 @@ private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

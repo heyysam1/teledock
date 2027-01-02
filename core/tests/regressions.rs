@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tele_dock_core::noise::{initiator_handshake, Pattern};
 use tele_dock_core::protocol::{now_ms, read_frame, write_frame, MessageType, PingPayload};
-use tele_dock_core::settings::{Settings, Theme};
+use tele_dock_core::settings::{Language, Settings, Theme};
 use tele_dock_core::storage::Identity;
 use tele_dock_core::{DesktopServer, PhoneClient, Session, Store};
 
@@ -212,14 +212,17 @@ fn settings_future_clamp_and_device_only_stamp() {
         now,
         "future stamp clamped"
     );
-    // A later honest change still wins.
+    // A later honest change still wins for shared fields, but theme is
+    // device-only and never follows the remote.
     let later = Settings {
         updated_at: now + 1000,
         shared_updated_at: Some(now + 1000),
-        theme: Theme::Dark,
+        theme: Theme::Light,
+        language: Language::Bn,
         ..Default::default()
     };
     assert!(local.merge_remote_at(&later, now + 1000));
+    assert_eq!(local.language, Language::Bn);
     assert_eq!(local.theme, Theme::Dark);
 
     // Device-only change does not bump the shared stamp.

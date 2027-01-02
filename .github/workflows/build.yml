@@ -100,8 +100,32 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      # Signed in-app updates need both halves of the Tauri keypair:
+      # the private key as a CI secret and its public half in
+      # tauri.conf.json (plugins.updater.pubkey). With both present,
+      # turn on updater artifacts for this build; with either missing,
+      # build unsigned as before and say so, instead of failing.
+      - name: Enable signed updater artifacts when keys exist
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          $confPath = "desktop/src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $conf.plugins.updater.pubkey) {
+            $conf.bundle | Add-Member -NotePropertyName createUpdaterArtifacts `
+              -NotePropertyValue $true -Force
+            $conf | ConvertTo-Json -Depth 20 | Set-Content $confPath
+            Write-Host "Updater artifacts enabled (signed build)."
+          } else {
+            Write-Warning "No Tauri signing key/pubkey: building without signed updater artifacts. In-app desktop install stays unavailable until both exist."
+          }
+
       - name: Build desktop app and installer
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build
 
       - name: Stage Windows downloads
@@ -117,13 +141,37 @@ jobs:
           Copy-Item $setup[0].FullName "dist/Tele-Dock-$env:VERSION-setup.exe" -ErrorAction Stop
           Copy-Item "desktop/src-tauri/target/release/tele-dock-desktop.exe" `
             "dist/Tele-Dock-$env:VERSION-portable.exe" -ErrorAction Stop
+          # Updater manifest: points the installed app at this release's
+          # setup exe, with the .sig contents as the signature. Only a
+          # signed build produces the .sig, so only then publish it.
+          $sig = "$($setup[0].FullName).sig"
+          if (Test-Path $sig) {
+            $manifest = [ordered]@{
+              version = $env:VERSION
+              notes = ""
+              pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss'Z'")
+              platforms = [ordered]@{
+                "windows-x86_64" = [ordered]@{
+                  signature = (Get-Content $sig -Raw).Trim()
+                  url = "https://github.com/heyysam1/teledock/releases/download/v$env:VERSION/Tele-Dock-$env:VERSION-setup.exe"
+                }
+              }
+            }
+            $manifest | ConvertTo-Json -Depth 10 |
+              Set-Content "dist/latest.json"
+            Write-Host "Wrote dist/latest.json for the Tauri updater."
+          } else {
+            Write-Warning "No updater .sig: latest.json not published."
+          }
           Get-ChildItem dist
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: tele-dock-windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/latest.json
           if-no-files-found: error
           retention-days: 14
 
@@ -154,8 +202,28 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      # Same-keystore signing for in-app upgrades: when the keystore
+      # secret exists, decode it and let Gradle sign with it (see
+      # android/app/build.gradle.kts). Without it the APK is debug
+      # signed and Android will refuse it as an upgrade.
+      - name: Decode release keystore when configured
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/teledock.keystore"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/teledock.keystore" >> "$GITHUB_ENV"
+            echo "Release keystore decoded."
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: APK will be debug signed and cannot upgrade an installed copy in-app."
+          fi
+
       - name: Build release APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash ./gradlew assembleRelease --no-daemon
 
       - name: Stage Android download
@@ -235,3 +303,18 @@ jobs:
             dist/Tele-Dock-${{ needs.version.outputs.version }}-setup.exe
             dist/Tele-Dock-${{ needs.version.outputs.version }}.apk
             dist/Tele-Dock-${{ needs.version.outputs.version }}.zip
+
+      # The Tauri updater endpoint is
+      # releases/latest/download/latest.json, so the manifest must be
+      # a release asset. It only exists for signed builds.
+      - name: Upload updater manifest when signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          if [ -f dist/latest.json ]; then
+            gh release upload "$TAG" dist/latest.json --clobber
+          else
+            echo "No latest.json (unsigned build); nothing to upload."
+          fi

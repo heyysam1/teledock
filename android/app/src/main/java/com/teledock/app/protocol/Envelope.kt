@@ -42,6 +42,9 @@ enum class MessageType(val wire: String) {
     PONG("pong"),
     ACK("ack"),
     FEATURE_STATE("feature_state"),
+    // Desktop -> phone: replace the keyboard box text (Clear All / mirror
+    // selection delete / mirror paste). See KeyboardSetTextPayload.
+    KEYBOARD_SET_TEXT("keyboard_set_text"),
     SETTINGS_SYNC("settings_sync"),
     CONNECTION_STATE("connection_state"),
     ERROR("error");

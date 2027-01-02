@@ -1,1 +1,1 @@
-{"$schema":"../gen/schemas/desktop-schema.json","description":"Main window permissions","identifier":"default","permissions":["core:default","core:event:allow-listen"],"windows":["main"]}
+{"$schema":"../gen/schemas/desktop-schema.json","description":"Main window permissions","identifier":"default","permissions":["core:default","core:event:allow-listen","updater:default"],"windows":["main"]}

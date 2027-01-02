@@ -162,7 +162,7 @@ private fun FeatureBlock(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TdIconSquare(icon = icon, contentDescription = name)
+                TdIconSquare(icon = icon, contentDescription = name, active = connected && on)
                 Spacer(Modifier.width(14.dp))
                 Text(
                     text = name,

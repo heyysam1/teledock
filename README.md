@@ -34,17 +34,41 @@ needed.
   `Noise_XX_25519_ChaChaPoly_SHA256` for code pairing). Nothing is
   accepted from an unpaired device, and pairing always asks for
   confirmation on the PC.
-- **Settings sync** — keyboard mode, theme, language and connection
-  preferences stay in step between phone and PC. English and Bengali
+- **Settings sync** — keyboard mode, language and connection
+  preferences stay in step between phone and PC; theme is per-device and
+  never syncs. English and Bengali
   are fully translated; 13 more languages are declared and currently
   fall back to English (Arabic and Urdu already get RTL layout).
-- **Desktop app** — a small Tauri window with Home, Keyboard,
+- **Desktop app** — a small Tauri window with Home, Keyboard, Drop,
   Pairing, Devices and Settings screens, plus a system tray menu.
   The Keyboard screen mirrors the live text and shows the measured
   round-trip latency.
+- **Update checks** — both apps check GitHub for the latest release
+  (automatically after start, and manually from Settings) and offer
+  the newer version when one exists: the desktop installs the signed
+  update in-app when a signed release is available and otherwise
+  opens the release page, and the phone downloads the release APK
+  in-app. This check (and the update download itself) is the only
+  internet use; the keyboard path needs none.
 
 ## Planned, not yet implemented
 
+- **Voice dictation on the phone (TinyASR)** — not working in the
+  current downloads. The keyboard screen has a mic button with
+  Auto / Bengali / English choice, and the code for model-pack
+  download (Bengali + English + voice-activity + language-ID packs,
+  about 75 MB once, then fully offline) and the recording and
+  transcription pipeline is in place, using Telegram's open-source
+  [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0) on the
+  phone CPU. But the native TinyASR library is not built or packaged
+  yet — it is built per-ABI with `tools/build-tinyasr-android.sh`
+  (Rust + Android NDK) — so until a build includes it and it has been
+  verified end to end on a phone, the mic button says dictation is
+  not in that build instead of pretending to transcribe.
+- **Drop (messages, photos, files)** — the Drop screen exists in
+  both apps (chat-style window with composer and mic options), but
+  it is a shell only: nothing is sent or received yet and the chat
+  stays empty.
 - Phone microphone as a PC microphone, with noise cancellation.
 - Phone camera as a PC webcam.
 - Per-app audio routing and equalizer on the desktop.
@@ -53,8 +77,8 @@ needed.
 - Automatic PC discovery on the local network (reconnect currently
   uses the PC address stored at pairing time).
 - Complete translations for the remaining 13 languages.
-- Update checks and registering "Start with Windows" (the setting
-  exists but is not wired to the OS yet).
+- Registering "Start with Windows" (the setting exists but is not
+  wired to the OS yet).
 
 The Microphone and Webcam blocks in the apps are placeholders for
 the planned features; they do not capture audio or video today.

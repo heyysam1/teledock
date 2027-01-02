@@ -39,6 +39,13 @@ pub enum MessageType {
     Pong,
     Ack,
     FeatureState,
+    /// Desktop -> phone: replace the keyboard box text (Clear All, deleting
+    /// a selection in the mirror, paste into the mirror). The phone holds
+    /// the Live diff until its next local edit, because Tele Dock itself is
+    /// the foreground window while the desktop box is being used, so an
+    /// immediate injection would land in Tele Dock instead of the target
+    /// app and silently desync the baseline.
+    KeyboardSetText,
     SettingsSync,
     ConnectionState,
     Error,
@@ -369,6 +376,12 @@ pub struct FeatureStatePayload {
     pub on: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+}
+
+/// Desktop -> phone keyboard box replacement; empty text is Clear All.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeyboardSetTextPayload {
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

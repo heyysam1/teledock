@@ -75,6 +75,17 @@ data class FeatureStatePayload(
     val mode: String? = null
 )
 
+/**
+ * Desktop -> phone keyboard box replacement; empty text is Clear All. The
+ * Live diff is held until the next local edit: Tele Dock is the foreground
+ * window while the desktop box is used, so injecting immediately would
+ * land in Tele Dock, not the target app, and desync the baseline.
+ */
+@Serializable
+data class KeyboardSetTextPayload(
+    val text: String
+)
+
 @Serializable
 data class ConnectionStatePayload(
     val active: Transport,

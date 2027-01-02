@@ -29,7 +29,38 @@ test("connectedDevice foreground service prerequisites are declared", () => {
   assert.match(manifest, /android:foregroundServiceType="connectedDevice"/);
 });
 
+test("system bar icons follow the in-app theme, not the system theme", () => {
+  const themeKt = readFileSync(
+    new URL(
+      "../android/app/src/main/java/com/teledock/app/ui/theme/Theme.kt",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  // Light app theme -> dark icons, dark app theme -> light icons, on both
+  // the status bar and the navigation bar. enableEdgeToEdge() alone keys
+  // off system night mode, which made the icons invisible when the
+  // in-app theme differed.
+  assert.match(themeKt, /isAppearanceLightStatusBars = !dark/);
+  assert.match(themeKt, /isAppearanceLightNavigationBars = !dark/);
+  const themesXml = readFileSync(
+    new URL("../android/app/src/main/res/values/themes.xml", import.meta.url),
+    "utf8"
+  );
+  // First frame (dark window background) starts with light bar icons.
+  assert.match(themesXml, /windowLightStatusBar">false</);
+  assert.match(themesXml, /windowLightNavigationBar">false</);
+});
+
 test("startForeground failure stops the service instead of crashing", () => {
   assert.match(service, /runCatching/);
   assert.match(service, /stopSelf\(\)/);
+});
+
+test("voice dictation declares mic permission and optional feature", () => {
+  assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
+  assert.match(
+    manifest,
+    /android\.hardware\.microphone"[^>]*android:required="false"/
+  );
 });

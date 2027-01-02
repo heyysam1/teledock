@@ -65,6 +65,16 @@
     <string name="settings_haptic">Haptic feedback</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_checking_updates">Checking…</string>
+    <string name="settings_up_to_date">You\'re up to date</string>
+    <string name="settings_update_failed">Couldn\'t check. Try again later.</string>
+    <string name="update_available">Tele Dock %1$s is available</string>
+    <string name="update_download">Download</string>
+    <string name="update_dismiss">Dismiss</string>
+    <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_install_failed">Couldn\'t download the update. Tap Download to try again.</string>
+    <string name="update_allow_install">Allow Tele Dock to install updates, then tap Download again.</string>
     <string name="settings_reset">Reset settings</string>
     <string name="settings_reset_confirm_title">Reset settings?</string>
     <string name="settings_reset_confirm_body">Settings go back to their defaults. Your paired PC stays paired.</string>
@@ -84,6 +94,7 @@
     <string name="keyboard_mode_live">Live</string>
     <string name="keyboard_mode_compose">Compose</string>
     <string name="keyboard_send">Send</string>
+    <string name="keyboard_clear_all">Clear all</string>
     <string name="keyboard_enter">Enter</string>
     <string name="keyboard_backspace">Backspace</string>
     <string name="keyboard_tab">Tab</string>
@@ -117,6 +128,44 @@
     <string name="keyboard_resync">Resync</string>
     <string name="keyboard_error_partial">Part of the text was typed. Check the PC, then resync.</string>
     <string name="keyboard_error_not_sent">Some text was not sent</string>
+
+    <!-- Drop -->
+    <string name="nav_drop">Drop</string>
+    <string name="drop_title">Drop</string>
+    <string name="drop_empty_title">Nothing here yet</string>
+    <string name="drop_empty_hint">Send a message, photo or file to your PC and it will show up here.</string>
+    <string name="drop_message_hint">Message</string>
+    <string name="drop_attach">Attach</string>
+    <string name="drop_voice">Voice</string>
+    <string name="drop_send">Send</string>
+    <string name="drop_dictate">Dictate</string>
+    <string name="drop_voice_note">Voice note</string>
+    <string name="drop_share">Share</string>
+    <string name="drop_save">Save</string>
+    <string name="drop_copy">Copy</string>
+    <string name="drop_download">Download</string>
+    <string name="drop_delete">Delete</string>
+    <string name="drop_delete_title">Delete this item?</string>
+    <string name="drop_delete_for_me">Delete for me</string>
+    <string name="drop_delete_for_everyone">Delete for everyone</string>
+    <string name="drop_more">More options</string>
+    <string name="drop_close">Close</string>
+
+    <!-- Voice dictation (TinyASR, on the phone) -->
+    <string name="voice_dictate">Dictate</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_auto">Auto</string>
+    <string name="voice_bengali">বাংলা</string>
+    <string name="voice_english">English</string>
+    <string name="voice_listening">Listening… %1$s</string>
+    <string name="voice_detected_bn">বাংলা</string>
+    <string name="voice_detected_en">English</string>
+    <string name="voice_finishing">Writing it down…</string>
+    <string name="voice_download">Download voice packs (about 75 MB, once)</string>
+    <string name="voice_downloading">Downloading %1$s… %2$d%%</string>
+    <string name="voice_download_failed">Download failed. Check the connection and try again.</string>
+    <string name="voice_native_missing">Voice dictation is not in this build yet</string>
+    <string name="voice_mic_needed">Microphone access is needed to dictate</string>
+    <string name="voice_failed">Dictation stopped. Try again.</string>
+    <string name="voice_hint">Speak, and the text goes into the box and to your PC. Works offline.</string>
 </resources>
-
-

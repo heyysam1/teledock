@@ -23,6 +23,24 @@ android {
         )
     }
 
+    signingConfigs {
+        // Real release keystore, supplied by CI secrets / local env.
+        // Android only installs an update over an existing app when
+        // both APKs share one signing key, so every release that
+        // users upgrade to in-app must be signed with this same
+        // keystore. Without it the build falls back to the debug key
+        // below and in-app upgrades will be refused by Android.
+        create("release") {
+            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // The build handed to testers. A debug APK is debuggable and
@@ -34,12 +52,18 @@ android {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-            // Signed with the debug key so the APK installs directly for
-            // testing. This is not a distribution key: a real release
-            // keystore must replace it before any public release, and
-            // builds signed with a different debug key (a fresh CI runner
-            // generates its own) cannot upgrade over an earlier install.
-            signingConfig = signingConfigs.getByName("debug")
+            // Release keystore when ANDROID_KEYSTORE_PATH is set (CI
+            // secrets). Otherwise the debug key, so the APK still
+            // installs directly for testing; note a fresh CI runner
+            // generates its own debug key, and such builds cannot
+            // upgrade over an earlier install.
+            signingConfig = if (
+                System.getenv("ANDROID_KEYSTORE_PATH").isNullOrBlank()
+            ) {
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -56,6 +80,26 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    // Voice dictation (TinyASR) native bridge: packaged only when a
+    // prebuilt libtinyasr.a is staged by tools/build-tinyasr-android.sh.
+    // Without it the app still builds and installs, and the mic button
+    // reports dictation as unavailable in this build.
+    val tinyAsrLib = file(
+        "src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a"
+    )
+    if (tinyAsrLib.exists()) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        defaultConfig {
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
+        }
     }
     packaging {
         resources {

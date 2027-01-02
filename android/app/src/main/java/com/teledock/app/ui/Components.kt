@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -34,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -55,20 +55,33 @@ fun TdCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     )
 }
 
-/** Filled icon in a 12dp-radius square, as in the design blocks. */
+/**
+ * Filled icon in a 12dp-radius square, as in the design blocks. An active
+ * feature gets the accent-soft square with an accent icon (reference home
+ * screens); everything else stays neutral.
+ */
 @Composable
-fun TdIconSquare(icon: ImageVector, contentDescription: String?, modifier: Modifier = Modifier) {
+fun TdIconSquare(
+    icon: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    active: Boolean = false
+) {
     Box(
         modifier = modifier
             .size(44.dp)
             .clip(RoundedCornerShape(TdShape.IconSquareRadius))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(
+                if (active) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp)
         )
     }
@@ -89,7 +102,7 @@ fun TdPrimaryButton(
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = TdColors.Accent,
-            contentColor = Color.White,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -105,7 +118,9 @@ fun TdSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?) {
         checked = checked,
         onCheckedChange = onCheckedChange,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
+            // Reference toggle knob: white in light mode, near-black in
+            // dark mode; the card surface colour is exactly that pair.
+            checkedThumbColor = MaterialTheme.colorScheme.surface,
             checkedTrackColor = TdColors.Accent,
             checkedBorderColor = TdColors.Accent,
             uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -248,7 +263,7 @@ fun TdConnectionPill(
                         Icon(
                             imageVector = icons.getValue(transport),
                             contentDescription = null,
-                            tint = if (selected) Color.White
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(17.dp)
                         )
@@ -256,11 +271,82 @@ fun TdConnectionPill(
                         Text(
                             text = stringResource(labels.getValue(transport)),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (selected) Color.White
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Dismissible "new version" banner under the top of the screen. Never
+ * modal, never forced: Download opens the GitHub release page, the
+ * close button hides it for that version.
+ */
+@Composable
+fun UpdateBanner(
+    version: String,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    downloadState: com.teledock.app.data.UpdateDownloadState =
+        com.teledock.app.data.UpdateDownloadState.IDLE,
+    progress: Int? = null
+) {
+    val downloading =
+        downloadState == com.teledock.app.data.UpdateDownloadState.DOWNLOADING
+    val bannerText = when (downloadState) {
+        com.teledock.app.data.UpdateDownloadState.DOWNLOADING ->
+            stringResource(R.string.update_downloading, progress ?: 0)
+        com.teledock.app.data.UpdateDownloadState.FAILED ->
+            stringResource(R.string.update_install_failed)
+        com.teledock.app.data.UpdateDownloadState.NEEDS_PERMISSION ->
+            stringResource(R.string.update_allow_install)
+        com.teledock.app.data.UpdateDownloadState.IDLE ->
+            stringResource(R.string.update_available, version)
+    }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline,
+                RoundedCornerShape(TdShape.CardRadius)
+            ),
+        shape = RoundedCornerShape(TdShape.CardRadius),
+        color = MaterialTheme.colorScheme.primaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = bannerText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            TdPrimaryButton(
+                text = if (downloading) "${progress ?: 0}%"
+                else stringResource(R.string.update_download),
+                onClick = onDownload,
+                enabled = !downloading
+            )
+            if (!downloading) IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons
+                        .Filled.Close,
+                    contentDescription = stringResource(
+                        R.string.update_dismiss
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

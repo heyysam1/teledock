@@ -21,8 +21,8 @@ pub mod windows_inject;
 pub use client::PhoneClient;
 pub use error::{CoreError, Result};
 pub use keyboard::{
-    AppliedInfo, InjectOptions, KeyboardContext, KeyboardHub, KeyboardOutcome, KeyboardQueue,
-    KeyboardReceiver, MockInjector, TextInjector,
+    submit_background_claim, AppliedInfo, InjectOptions, KeyboardContext, KeyboardHub,
+    KeyboardOutcome, KeyboardQueue, KeyboardReceiver, MockInjector, TextInjector,
 };
 pub use pairing::QrPayload;
 pub use protocol::{Envelope, MessageType};

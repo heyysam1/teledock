@@ -6,6 +6,11 @@
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- First frame is the dark window background, so light system bar
+             icons; TeleDockTheme then sets both bars from the in-app theme
+             (dark icons in light mode, light icons in dark mode). -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <color name="window_background">#0A0A0A</color>
 </resources>
