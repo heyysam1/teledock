@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version, for example 0.1.1 (a v0.1.1 tag is created)"
+        description: "Release version, for example 0.1.2 (a v0.1.2 tag is created)"
         required: true
         type: string
 

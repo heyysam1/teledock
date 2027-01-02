@@ -178,9 +178,9 @@ version tag is pushed, or when the workflow is run manually:
 1. Bump the version in `desktop/src-tauri/tauri.conf.json`,
    `desktop/package.json`, and `android/app/build.gradle.kts`
    (`versionName`, and `versionCode` by one), and push to `main`.
-2. Either push a tag — `git tag v0.1.1 && git push origin v0.1.1` —
+2. Either push a tag — `git tag v0.1.2 && git push origin v0.1.2` —
    or open **Actions → Build → Run workflow** and enter the version
-   (`0.1.1`); the tag is created for you.
+   (`0.1.2`); the tag is created for you.
 3. The workflow builds Windows and Android, then publishes a GitHub
    release named after the tag with the setup exe, portable exe,
    APK and an all-in-one zip attached as direct downloads. A version

@@ -315,19 +315,19 @@ test("renders even when fetch and backend settings both fail", async () => {
   assert.match(html(), /Keyboard/);
 });
 
-// Black-window fix (0.1.1): boot guard, visible window, version sync.
+// Black-window fix (0.1.2): boot guard, visible window, version sync.
 const readDesktop = (rel) =>
   readFileSync(new URL(`../desktop/${rel}`, import.meta.url), "utf8");
 
-test("version 0.1.1 is in sync everywhere it is shown or shipped", () => {
+test("version 0.1.2 is in sync everywhere it is shown or shipped", () => {
   const conf = JSON.parse(readDesktop("src-tauri/tauri.conf.json"));
-  assert.equal(conf.version, "0.1.1");
-  assert.match(readDesktop("src-tauri/Cargo.toml"), /^version = "0\.1\.1"$/m);
-  assert.equal(JSON.parse(readDesktop("package.json")).version, "0.1.1");
-  assert.match(appJs, /const APP_VERSION = "0\.1\.1";/);
-  assert.match(readDesktop("src/boot.js"), /BOOT_VERSION = "0\.1\.1"/);
-  assert.match(readDesktop("src/index.html"), /<title>Tele Dock 0\.1\.1<\/title>/);
-  assert.match(conf.app.windows[0].title, /0\.1\.1/);
+  assert.equal(conf.version, "0.1.2");
+  assert.match(readDesktop("src-tauri/Cargo.toml"), /^version = "0\.1\.2"$/m);
+  assert.equal(JSON.parse(readDesktop("package.json")).version, "0.1.2");
+  assert.match(appJs, /const APP_VERSION = "0\.1\.2";/);
+  assert.match(readDesktop("src/boot.js"), /BOOT_VERSION = "0\.1\.2"/);
+  assert.match(readDesktop("src/index.html"), /<title>Tele Dock 0\.1\.2<\/title>/);
+  assert.match(conf.app.windows[0].title, /0\.1\.2/);
 });
 
 test("window starts visible with matching background; nsis icons set", () => {
@@ -344,12 +344,12 @@ test("window starts visible with matching background; nsis icons set", () => {
   assert.doesNotMatch(conf.app.security.csp, /script-src[^;]*unsafe-inline/);
 });
 
-test("index.html loads boot.js before every other script", () => {
+test("index.html loads only boot.js; boot loads the rest in order", () => {
   const html = readDesktop("src/index.html");
-  const boot = html.indexOf('src="boot.js"');
-  assert.ok(boot >= 0 && boot < html.indexOf('src="app.js"'));
-  assert.ok(boot < html.indexOf('src="i18n-en.js"'));
-  assert.ok(boot < html.indexOf('src="qrcode.js"'));
+  assert.match(html, /src="boot\.js"/);
+  assert.doesNotMatch(html, /src="app\.js"/);
+  const boot = readDesktop("src/boot.js");
+  assert.match(boot, /\["i18n-en\.js", "qrcode\.js", "app\.js"\]/);
 });
 
 function loadBoot({ withTauri = true } = {}) {
@@ -371,7 +371,11 @@ function loadBoot({ withTauri = true } = {}) {
     navigator: { userAgent: "test-webview" },
     document: {
       body,
-      createElement: () => ({ style: {}, textContent: "", parentNode: null }),
+      addEventListener: (type, fn) => { handlers[type] = fn; },
+      createElement: () => ({
+        style: {}, textContent: "", parentNode: null,
+        getAttribute: () => null,
+      }),
     },
     window: {
       addEventListener: (type, fn) => { handlers[type] = fn; },
@@ -387,9 +391,9 @@ function loadBoot({ withTauri = true } = {}) {
 
 test("boot.js paints a loading line and polyfills structuredClone", () => {
   const { sandbox, body, invokes } = loadBoot();
-  assert.equal(body.children.length, 1);
+  assert.equal(body.children[0].id, "boot-overlay");
   assert.match(body.children[0].textContent, /Loading/);
-  assert.match(body.children[0].textContent, /0\.1\.1/);
+  assert.match(body.children[0].textContent, /0\.1\.2/);
   // The polyfill app.js depends on at top level.
   assert.equal(typeof sandbox.window.structuredClone, "function");
   assert.equal(
@@ -410,7 +414,8 @@ test("boot.js shows startup errors on screen and logs them", () => {
     cmd === "frontend_log" && args.level === "error" &&
     args.message.includes("structuredClone")));
   handlers.unhandledrejection({ reason: new Error("ipc exploded") });
-  assert.match(body.children[0].textContent, /ipc exploded/);
+  // First error stays on screen; later ones must not overwrite it.
+  assert.match(body.children[0].textContent, /structuredClone is not defined/);
 });
 
 test("boot watchdog reports an app that never starts", () => {
@@ -423,11 +428,11 @@ test("boot watchdog reports an app that never starts", () => {
 test("boot ready removes the overlay and notifies Rust", () => {
   const { sandbox, body, invokes, handlers } = loadBoot();
   sandbox.window.__TELE_DOCK_BOOT__.ready();
-  assert.equal(body.children.length, 0);
+  assert.ok(!body.children.some((c) => c.id === "boot-overlay"));
   assert.ok(invokes.some(([cmd]) => cmd === "frontend_ready"));
   // A later runtime error is logged, not painted over the live UI.
   handlers.error({ message: "late boom", filename: "app.js", lineno: 1 });
-  assert.equal(body.children.length, 0);
+  assert.ok(!body.children.some((c) => c.id === "boot-overlay"));
   assert.ok(invokes.some(([cmd, args]) =>
     cmd === "frontend_log" && args.message.includes("late boom")));
 });
@@ -437,4 +442,55 @@ test("app.js signals boot ready after its first render", async () => {
   const { html } = await loadApp({ boot: { ready: () => { readyCalls++; } } });
   assert.match(html(), /Tele/);
   assert.equal(readyCalls, 1);
+});
+
+// Regression (0.1.2): Tauri's injected global script declares its own
+// top-level bindings (isTauri among them). app.js must load in the same
+// global scope without an "already declared" SyntaxError, which is what
+// left Sami's 0.1.1 window on the boot error screen.
+test("app.js loads beside Tauri-injected globals without name collisions", async () => {
+  const handlers = {};
+  const appEl = { addEventListener() {}, innerHTML: "" };
+  const sandbox = {
+    console,
+    structuredClone,
+    URLSearchParams,
+    setInterval: () => 0,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    location: { search: "" },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    fetch: async () => ({ json: async () => strings.en }),
+    document: {
+      documentElement: { dataset: {} },
+      getElementById: (id) => (id === "app" ? appEl : null),
+      querySelector: () => null,
+    },
+    window: {
+      TELE_DOCK_STRINGS_EN: strings.en,
+      __TAURI__: {
+        core: { invoke: async () => { throw new Error("ipc down"); } },
+        event: { listen: () => {} },
+      },
+      addEventListener: (type, fn) => { handlers[type] = fn; },
+    },
+  };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  // What Tauri injects before our scripts, plus the other two scripts
+  // boot.js loads, all sharing one global scope like the real WebView.
+  vm.runInContext(
+    "const isTauri = true; const invoke = () => {}; const app = null;",
+    sandbox);
+  vm.runInContext(readDesktop("src/i18n-en.js"), sandbox);
+  vm.runInContext(readDesktop("src/qrcode.js"), sandbox);
+  vm.runInContext(appJs, sandbox); // must not throw SyntaxError
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(sandbox.window.__TELE_DOCK_APP_STARTED__, true);
+  assert.match(appEl.innerHTML, /Keyboard/);
+});
+
+test("app.js declares no top-level isTauri binding", () => {
+  assert.doesNotMatch(appJs, /\bconst isTauri\b/);
+  assert.doesNotMatch(appJs, /\bcatch \{/); // optional catch binding, ES2019
 });

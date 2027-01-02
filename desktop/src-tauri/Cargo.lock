@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "tele-dock-core"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "rand",
@@ -3499,7 +3499,7 @@ dependencies = [
 
 [[package]]
 name = "tele-dock-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",

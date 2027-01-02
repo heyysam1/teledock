@@ -1,8 +1,10 @@
 "use strict";
+(function () {
+window.__TELE_DOCK_APP_STARTED__ = true;
 
 /* Tele Dock desktop frontend (vanilla). All UI text comes from i18n/*.json. */
 
-const APP_VERSION = "0.1.1";
+const APP_VERSION = "0.1.2";
 const LANGS = [
   { code: "en", rtl: false }, { code: "bn", rtl: false }, { code: "hi", rtl: false },
   { code: "ur", rtl: true }, { code: "ar", rtl: true }, { code: "es", rtl: false },
@@ -84,7 +86,7 @@ const params = new URLSearchParams(location.search);
 const invoke = window.__TAURI__ && window.__TAURI__.core
   ? window.__TAURI__.core.invoke
   : null;
-const isTauri = typeof invoke === "function";
+const inTauri = typeof invoke === "function";
 
 /* I18n */
 async function loadStrings(lang) {
@@ -92,7 +94,7 @@ async function loadStrings(lang) {
   let en = window.TELE_DOCK_STRINGS_EN || {};
   try {
     en = await (await fetch("i18n/en.json")).json();
-  } catch { /* keep bundled strings */ }
+  } catch (e) { /* keep bundled strings */ }
   if (lang === "en") return en;
   try {
     const local = await (await fetch(`i18n/${lang}.json`)).json();
@@ -101,7 +103,7 @@ async function loadStrings(lang) {
       if (!k.startsWith("_")) merged[k] = v;
     }
     return merged;
-  } catch {
+  } catch (e) {
     return en;
   }
 }
@@ -173,7 +175,7 @@ function escapeHtml(s) {
  * backed by tele-dock-core.
  */
 async function backendLoadSettings() {
-  if (isTauri) {
+  if (inTauri) {
     try {
       const s = await Promise.race([
         invoke("get_settings"),
@@ -181,12 +183,12 @@ async function backendLoadSettings() {
           setTimeout(() => reject(new Error("settings timeout")), 3000)),
       ]);
       return { ...structuredClone(DEFAULT_SETTINGS), ...s };
-    } catch { return structuredClone(DEFAULT_SETTINGS); }
+    } catch (e) { return structuredClone(DEFAULT_SETTINGS); }
   }
   try {
     const raw = localStorage.getItem("tele-dock-settings");
     if (raw) return { ...structuredClone(DEFAULT_SETTINGS), ...JSON.parse(raw) };
-  } catch { /* preview storage unavailable */ }
+  } catch (e) { /* preview storage unavailable */ }
   return structuredClone(DEFAULT_SETTINGS);
 }
 async function saveSettings() {
@@ -200,35 +202,35 @@ async function saveSettings() {
     state.settings.shared_updated_at = prev.updated_at || 0;
   state.settings.updated_by = "desktop";
   state.lastSavedSettings = structuredClone(state.settings);
-  if (isTauri) {
-    try { await invoke("set_settings", { settings: state.settings }); } catch { /* keep UI state */ }
+  if (inTauri) {
+    try { await invoke("set_settings", { settings: state.settings }); } catch (e) { /* keep UI state */ }
   } else {
-    try { localStorage.setItem("tele-dock-settings", JSON.stringify(state.settings)); } catch { /* ignore */ }
+    try { localStorage.setItem("tele-dock-settings", JSON.stringify(state.settings)); } catch (e) { /* ignore */ }
   }
 }
 async function refreshPairing() {
-  if (!isTauri) { state.pairing = null; return; }
+  if (!inTauri) { state.pairing = null; return; }
   try { state.pairing = await invoke("get_pairing_info"); }
-  catch { state.pairing = null; }
+  catch (e) { state.pairing = null; }
 }
 async function refreshTransportInfo() {
-  if (!isTauri) return;
+  if (!inTauri) return;
   try {
     state.transportInfo = await invoke("get_transport_info");
     if (state.pairing) {
       state.pairing.usb_host = state.transportInfo.usb_host;
       state.pairing.bluetooth_available = state.transportInfo.bluetooth_available;
     }
-  } catch { /* keep last known */ }
+  } catch (e) { /* keep last known */ }
 }
 async function refreshDevices() {
-  if (!isTauri) { state.devices = []; state.connectedIds = []; return; }
+  if (!inTauri) { state.devices = []; state.connectedIds = []; return; }
   try { state.devices = await invoke("list_devices"); }
-  catch { state.devices = []; }
+  catch (e) { state.devices = []; }
   try {
     const info = await invoke("get_connection_state");
     state.connectedIds = info.connected_device_ids || [];
-  } catch { state.connectedIds = []; }
+  } catch (e) { state.connectedIds = []; }
 }
 function connectedDevice() {
   return state.devices.find((d) => state.connectedIds.includes(d.id)) || null;
@@ -241,7 +243,7 @@ function qrSvg(payload) {
     qr.addData(payload);
     qr.make();
     return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  } catch { return null; }
+  } catch (e) { return null; }
 }
 
 /* Shared pieces */
@@ -669,8 +671,8 @@ async function go(screen) {
   state.deleteArmedId = null;
   if (screen === "pairing") await refreshPairing();
   if (screen === "devices" || screen === "home") await refreshDevices();
-  if ((screen === "keyboard" || screen === "home") && isTauri) {
-    try { state.keyboard = await invoke("get_keyboard_state"); } catch { /* keep */ }
+  if ((screen === "keyboard" || screen === "home") && inTauri) {
+    try { state.keyboard = await invoke("get_keyboard_state"); } catch (e) { /* keep */ }
   }
   render();
 }
@@ -683,9 +685,9 @@ app.addEventListener("click", async (e) => {
   else if (action === "pair-tab") {
     state.pairTab = to;
     render();
-    if (isTauri) {
+    if (inTauri) {
       if (to === "bluetooth") {
-        try { await invoke("retry_bluetooth"); } catch { /* unavailable */ }
+        try { await invoke("retry_bluetooth"); } catch (e) { /* unavailable */ }
       }
       await refreshTransportInfo();
       render();
@@ -710,9 +712,9 @@ app.addEventListener("click", async (e) => {
     const next = !state.keyboard.feature_on;
     state.keyboard.feature_on = next;
     render();
-    if (isTauri) {
+    if (inTauri) {
       try { state.keyboard.feature_on = await invoke("set_keyboard_feature", { on: next }); }
-      catch { state.keyboard.feature_on = !next; }
+      catch (e) { state.keyboard.feature_on = !next; }
       render();
     }
   }
@@ -725,9 +727,9 @@ app.addEventListener("click", async (e) => {
     // shown next instead of having been overwritten.
     const c = state.pairConfirmQueue.shift();
     render();
-    if (c && isTauri) {
+    if (c && inTauri) {
       try { await invoke("respond_pairing", { id: c.id, accept: action === "pair-accept" }); }
-      catch { /* connection thread times out and rejects */ }
+      catch (e) { /* connection thread times out and rejects */ }
     }
   }
   else if (action === "manual") { state.manualOpen = !state.manualOpen; render(); }
@@ -741,12 +743,12 @@ app.addEventListener("click", async (e) => {
     }
   } else if (action === "revoke") {
     if (state.removeArmedId !== id) { state.removeArmedId = id; render(); return; }
-    if (isTauri) { try { await invoke("revoke_device", { id }); } catch { /* keep list */ } }
+    if (inTauri) { try { await invoke("revoke_device", { id }); } catch (e) { /* keep list */ } }
     state.removeArmedId = null;
     await refreshDevices(); render();
   } else if (action === "delete-device") {
     if (state.deleteArmedId !== id) { state.deleteArmedId = id; render(); return; }
-    if (isTauri) { try { await invoke("delete_device", { id }); } catch { /* keep list */ } }
+    if (inTauri) { try { await invoke("delete_device", { id }); } catch (e) { /* keep list */ } }
     state.deleteArmedId = null;
     await refreshDevices(); render();
   } else if (action === "check-updates") {
@@ -833,7 +835,7 @@ function bindPriorityDrag() {
   if (params.get("screen")) state.screen = params.get("screen");
   if (params.get("tab")) state.pairTab = params.get("tab");
   /* Preview/screenshot only: a real-shaped keyboard state from the URL. */
-  if (!isTauri && params.get("kb_connected")) {
+  if (!inTauri && params.get("kb_connected")) {
     state.keyboard = {
       connected: true,
       device_id: "preview",
@@ -855,7 +857,7 @@ function bindPriorityDrag() {
     render();
   }
   /* Preview/screenshot only: a real pairing payload passed in the URL. */
-  if (!isTauri && params.get("qr_payload")) {
+  if (!inTauri && params.get("qr_payload")) {
     try {
       const qr = JSON.parse(params.get("qr_payload"));
       state.pairing = {
@@ -865,10 +867,10 @@ function bindPriorityDrag() {
         host: qr.host, port: qr.port,
         expires_at_ms: Date.now() + 5 * 60 * 1000,
       };
-    } catch { /* ignore bad preview payload */ }
+    } catch (e) { /* ignore bad preview payload */ }
   }
   /* Preview/screenshot only: the locked pairing state. */
-  if (!isTauri && params.get("locked")) {
+  if (!inTauri && params.get("locked")) {
     state.pairing = {
       code: "", qr_payload: "", pc_name: "", fingerprint: "",
       fingerprint_short: "", host: "", port: 0, expires_at_ms: null,
@@ -879,7 +881,7 @@ function bindPriorityDrag() {
   applyLocale();
   if (state.screen === "pairing" && !state.pairing) await refreshPairing();
   if ((state.screen === "devices" || state.screen === "home") &&
-      !(!isTauri && params.get("kb_connected"))) await refreshDevices();
+      !(!inTauri && params.get("kb_connected"))) await refreshDevices();
   render();
   /* Pairing countdown; on expiry a fresh offer replaces the old one. */
   setInterval(async () => {
@@ -907,7 +909,7 @@ function bindPriorityDrag() {
       if (!state.pairing.locked_until_ms) return;
       const lockedLeft = state.pairing.locked_until_ms - Date.now();
       if (lockedLeft <= 0) {
-        if (isTauri) { await refreshPairing(); render(); }
+        if (inTauri) { await refreshPairing(); render(); }
         return;
       }
       const lockedEl = document.getElementById("pair-locked-countdown");
@@ -919,7 +921,7 @@ function bindPriorityDrag() {
     if (!state.pairing.expires_at_ms) return;
     const left = state.pairing.expires_at_ms - Date.now();
     if (left <= 0) {
-      if (isTauri) { await refreshPairing(); render(); }
+      if (inTauri) { await refreshPairing(); render(); }
       return;
     }
     const el = document.getElementById("pair-countdown");
@@ -931,7 +933,7 @@ function bindPriorityDrag() {
   }
 
   /* Tray "Settings" opens this screen in the real app. */
-  if (isTauri && window.__TAURI__.event) {
+  if (inTauri && window.__TAURI__.event) {
     const listen = window.__TAURI__.event.listen;
     listen("open-settings", () => go("settings"));
     listen("pairing-request", (event) => {
@@ -968,4 +970,5 @@ function bindPriorityDrag() {
       render();
     });
   }
+})();
 })();
